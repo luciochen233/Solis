@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"Solis/internal/cfaccess"
 	"Solis/internal/config"
 	"Solis/internal/db"
 	"Solis/internal/httpguard"
@@ -30,6 +31,7 @@ type Server struct {
 	cfg      *config.Config
 	db       *db.DB
 	sessions *sessionStore
+	access   *cfaccess.Verifier
 	// authLimiter throttles credential attempts (admin login, MCP basic auth)
 	// per client IP; pwGate bounds concurrent bcrypt work.
 	authLimiter *httpguard.RateLimiter
@@ -72,6 +74,7 @@ func New(cfg *config.Config, database *db.DB) *Server {
 	return &Server{
 		glimmer:     glimmer,
 		cfg:         cfg,
+		access:      cfaccess.New(cfg.Admin.CloudflareAccess),
 		db:          database,
 		sessions:    newSessionStore(ttl),
 		authLimiter: httpguard.NewRateLimiter(2 * time.Second),

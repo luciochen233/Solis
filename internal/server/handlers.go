@@ -171,8 +171,9 @@ func (s *Server) handleShortRedirect(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 	next := safeNext(r.URL.Query().Get("next"))
 
-	// If already authenticated, go straight to the destination
-	if s.isAuthenticated(r) {
+	// If already authenticated, or Cloudflare Access vouches for the visitor,
+	// go straight to the destination
+	if s.isAuthenticated(r) || s.accessSignIn(w, r) {
 		http.Redirect(w, r, nextOrAdmin(next), http.StatusSeeOther)
 		return
 	}

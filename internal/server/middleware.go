@@ -6,11 +6,13 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
 
+	"Solis/internal/cfaccess"
 	"Solis/internal/httpguard"
 )
 
@@ -81,6 +83,10 @@ func (s *sessionStore) Delete(token string) {
 func (srv *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cookie, err := r.Cookie("session")
+		if (err != nil || !srv.sessions.Valid(cookie.Value)) && srv.accessSignIn(w, r) {
+			next(w, r)
+			return
+		}
 		if err != nil || !srv.sessions.Valid(cookie.Value) {
 			// Check if it's an HTMX request. If so, trigger a client-side redirect
 			if r.Header.Get("HX-Request") == "true" {
@@ -204,4 +210,36 @@ func (srv *Server) limitUpload(next http.HandlerFunc) http.HandlerFunc {
 // their (larger) body cap from limitUpload instead of the global one.
 func isUploadRoute(r *http.Request) bool {
 	return r.URL.Path == "/admin/items/new" || strings.HasPrefix(r.URL.Path, "/admin/items/edit/")
+}
+
+// accessSignIn starts an admin session when Cloudflare Access sent a valid
+// token for an allowed email (see [admin.cloudflare_access]). It reports
+// whether a session was created.
+func (srv *Server) accessSignIn(w http.ResponseWriter, r *http.Request) bool {
+	if srv.access == nil {
+		return false
+	}
+	email, err := srv.access.Email(r)
+	if err != nil {
+		if r.Header.Get(cfaccess.Header) != "" {
+			log.Printf("cloudflare access sign-in refused from %s: %v", srv.clientIP(r), err)
+		}
+		return false
+	}
+	token, err := srv.sessions.Create()
+	if err != nil {
+		return false
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     "session",
+		Value:    token,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   srv.isHTTPS(),
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   int(time.Duration(srv.cfg.Admin.SessionHours) * time.Hour / time.Second),
+	})
+	r.AddCookie(&http.Cookie{Name: "session", Value: token})
+	log.Printf("admin login ok via cloudflare access (%s) from %s", email, srv.clientIP(r))
+	return true
 }
