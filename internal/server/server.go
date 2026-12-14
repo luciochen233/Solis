@@ -106,8 +106,8 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 		w.Header().Set("Content-Security-Policy",
 			"default-src 'self'; "+
 				"script-src 'self' 'unsafe-inline'; "+
-				"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "+
-				"font-src 'self' https://fonts.gstatic.com; "+
+				"style-src 'self' 'unsafe-inline'; "+
+				"font-src 'self'; "+
 				"img-src 'self' data:; "+
 				"connect-src 'self'; "+
 				"object-src 'none'; "+
@@ -227,6 +227,8 @@ func (s *Server) Start() error {
 	// 11. MCP endpoint
 	if s.cfg.MCP.Enabled {
 		mux.HandleFunc("POST /mcp", s.handleMCP)
+		mux.HandleFunc("GET /mcp", s.handleMCPMethodNotAllowed)
+		mux.HandleFunc("DELETE /mcp", s.handleMCPMethodNotAllowed)
 	}
 
 	// 12. Folder & Public Item Views (Wildcards)

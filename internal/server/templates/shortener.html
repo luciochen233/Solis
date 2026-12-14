@@ -53,17 +53,17 @@
                                         </div>
                                     </td>
                                     <td data-label="{{T "shortener.col.target_url"}}">
-                                        <div style="max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: monospace; font-size: 0.85rem;" title="{{.URL}}">
+                                        <div style="max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 0.85rem;" title="{{.URL}}">
                                             {{.URL}}
                                         </div>
                                     </td>
                                     <td data-label="{{T "shortener.col.link_type"}}">
                                         {{if .ItemID.Valid}}
-                                            <span style="font-size: 0.8rem; font-weight: 600; color:#065f46; background-color:#d1fae5; padding: 0.2rem 0.5rem; border-radius: 4px;">
+                                            <span style="font-size: 0.8rem; font-weight: 600; color:var(--color-success); background-color:var(--color-success-bg); padding: 0.2rem 0.5rem; border-radius: 4px;">
                                                 {{T "shortener.asset_link"}} #{{.ItemID.Int64}}
                                             </span>
                                         {{else}}
-                                            <span style="font-size: 0.8rem; font-weight: 600; color:#1e40af; background-color:#dbeafe; padding: 0.2rem 0.5rem; border-radius: 4px;">
+                                            <span style="font-size: 0.8rem; font-weight: 600; color:var(--color-info); background-color:var(--color-info-bg); padding: 0.2rem 0.5rem; border-radius: 4px;">
                                                 {{T "shortener.manual_redirect"}}
                                             </span>
                                         {{end}}
@@ -80,7 +80,7 @@
                                             <div style="display: inline-flex; gap: 0.5rem; align-items: center;">
                                                 <form action="/admin/shortener/restore/{{.ID}}" method="POST" style="margin: 0;">
                                                     <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                                                    <button type="submit" class="btn btn-secondary" style="padding: 0.35rem 0.65rem; font-size: 0.8rem; border-color: #10b981; color: #10b981;">
+                                                    <button type="submit" class="btn btn-secondary" style="padding: 0.35rem 0.65rem; font-size: 0.8rem; border-color: var(--color-success); color: var(--color-success);">
                                                         {{T "common.restore"}}
                                                     </button>
                                                 </form>

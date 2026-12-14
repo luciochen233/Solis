@@ -9,7 +9,10 @@
     <meta name="csrf-token" content="{{.CSRFToken}}">
     
     <!-- Styles & Fonts -->
-    <link rel="stylesheet" href="/static/css/styles.css">
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+    <meta name="color-scheme" content="dark light">
+    <script>try{var t=localStorage.getItem("solis-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+    <link rel="stylesheet" href="/static/css/styles.css?v=lucio1">
     
     <!-- Self-contained scripts serving fully offline -->
     <script src="/static/js/htmx.min.js"></script>
@@ -27,7 +30,7 @@
                 </svg>
             </button>
             <div class="brand">
-                <div class="brand-logo">S</div>
+                <svg class="brand-logo" viewBox="-10 -4 100 108" aria-hidden="true"><path d="M8.5 0V78A13.5 13.5 0 0 0 22 91.5H80" fill="none" stroke="currentColor" stroke-width="17"/><path class="ray" d="M47.6 70.7L71.9 61.1L71.1 58.2L45.2 62.0ZM44.9 61.5L61.2 40.9L59.1 38.8L38.5 55.1ZM38.0 54.8L41.8 28.9L38.9 28.1L29.3 52.4Z" transform="translate(0 22.727) scale(0.7727)"/></svg>
                 <span class="brand-name">Solis</span>
             </div>
         </header>
@@ -35,7 +38,7 @@
         <div class="sidebar-backdrop" onclick="closeSidebar()"></div>
         <aside class="sidebar" id="sidebar">
             <div class="brand">
-                <div class="brand-logo">S</div>
+                <svg class="brand-logo" viewBox="-10 -4 100 108" aria-hidden="true"><path d="M8.5 0V78A13.5 13.5 0 0 0 22 91.5H80" fill="none" stroke="currentColor" stroke-width="17"/><path class="ray" d="M47.6 70.7L71.9 61.1L71.1 58.2L45.2 62.0ZM44.9 61.5L61.2 40.9L59.1 38.8L38.5 55.1ZM38.0 54.8L41.8 28.9L38.9 28.1L29.3 52.4Z" transform="translate(0 22.727) scale(0.7727)"/></svg>
                 <span class="brand-name">Solis</span>
             </div>
             
@@ -97,6 +100,11 @@
             
             <!-- Sidebar Footer -->
             <div class="sidebar-footer">
+                <button type="button" class="theme-toggle" onclick="toggleTheme()" aria-label="{{T "nav.theme"}}" title="{{T "nav.theme"}}">
+                    <svg class="theme-icon-dark" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" /></svg>
+                    <svg class="theme-icon-light" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" /></svg>
+                    <span>{{T "nav.theme"}}</span>
+                </button>
                 <form action="/admin/logout" method="POST">
                     <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
                     <button type="submit" class="btn btn-secondary" style="width: 100%;">
@@ -112,7 +120,7 @@
         <!-- Premium Public Header -->
         <header class="public-header">
             <div class="public-brand">
-                <div class="brand-logo">S</div>
+                <svg class="brand-logo" viewBox="-10 -4 100 108" aria-hidden="true"><path d="M8.5 0V78A13.5 13.5 0 0 0 22 91.5H80" fill="none" stroke="currentColor" stroke-width="17"/><path class="ray" d="M47.6 70.7L71.9 61.1L71.1 58.2L45.2 62.0ZM44.9 61.5L61.2 40.9L59.1 38.8L38.5 55.1ZM38.0 54.8L41.8 28.9L38.9 28.1L29.3 52.4Z" transform="translate(0 22.727) scale(0.7727)"/></svg>
                 <span class="brand-name">Solis</span>
             </div>
             <div class="public-nav">
@@ -143,12 +151,12 @@
     </div>
 
     <!-- QR Code Preview Modal -->
-    <div id="qr-modal-overlay" style="display:none; position:fixed; inset:0; z-index:9999; background:rgba(0,0,0,0.55); backdrop-filter:blur(4px); justify-content:center; align-items:center;">
-        <div id="qr-modal-card" style="background:var(--color-bg-surface, #fff); border-radius:16px; padding:2.5rem 2rem 2rem; max-width:380px; width:90%; box-shadow:0 24px 48px -12px rgba(0,0,0,0.25); display:flex; flex-direction:column; align-items:center; gap:1.25rem; position:relative; animation:qrModalIn 0.25s cubic-bezier(0.16,1,0.3,1);">
+    <div id="qr-modal-overlay" style="display:none; position:fixed; inset:0; z-index:9999; background:var(--color-overlay); backdrop-filter:blur(4px); justify-content:center; align-items:center;">
+        <div id="qr-modal-card" style="background:var(--color-bg-surface); border:1px solid var(--color-border); border-radius:var(--radius-lg); padding:2.5rem 2rem 2rem; max-width:380px; width:90%; box-shadow:var(--shadow-pop); display:flex; flex-direction:column; align-items:center; gap:1.25rem; position:relative; animation:qrModalIn 0.25s cubic-bezier(0.16,1,0.3,1);">
             <button onclick="closeQRModal()" style="position:absolute; top:0.75rem; right:0.75rem; background:none; border:none; font-size:1.5rem; cursor:pointer; color:var(--color-text-light); line-height:1;" aria-label="Close">&times;</button>
-            <h3 style="font-weight:700; font-size:1.15rem; color:var(--color-text-main); margin:0;">{{T "qr.preview"}}</h3>
-            <img id="qr-modal-image" src="" alt="QR Code" style="width:220px; height:220px; border:1px solid var(--color-border); border-radius:8px; background:#fff; padding:8px;">
-            <code id="qr-modal-link" style="font-family:monospace; background:var(--color-bg-base, #f5f5f5); padding:0.4rem 0.85rem; border-radius:6px; border:1px solid var(--color-border); font-weight:600; font-size:0.95rem; word-break:break-all; text-align:center;"></code>
+            <h3 style="font-family:var(--font-display); font-weight:600; font-size:1.25rem; color:var(--color-text-main); margin:0;">{{T "qr.preview"}}</h3>
+            <img id="qr-modal-image" src="" alt="QR Code" style="width:220px; height:220px; border:1px solid var(--color-border); border-radius:var(--radius-sm); background:#fff; padding:8px;">
+            <code id="qr-modal-link" style="font-family:var(--font-mono); background:var(--color-bg-base); padding:0.4rem 0.85rem; border-radius:6px; border:1px solid var(--color-border); font-weight:600; font-size:0.95rem; word-break:break-all; text-align:center;"></code>
             <a id="qr-modal-download" download="" href="" class="btn btn-primary" style="width:100%; font-size:0.9rem; text-align:center;">{{T "qr.download"}}</a>
         </div>
     </div>
@@ -167,6 +175,14 @@
             dl.href = '/admin/qr/' + slug;
             dl.download = (name || slug) + '_QR.png';
             overlay.style.display = 'flex';
+        }
+        function toggleTheme() {
+            var root = document.documentElement;
+            var current = root.getAttribute('data-theme') ||
+                (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+            var next = current === 'dark' ? 'light' : 'dark';
+            root.setAttribute('data-theme', next);
+            try { localStorage.setItem('solis-theme', next); } catch (e) {}
         }
         function closeQRModal() {
             document.getElementById('qr-modal-overlay').style.display = 'none';

@@ -4,21 +4,24 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{T "app.title.login"}}</title>
-    <link rel="stylesheet" href="/static/css/styles.css">
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+    <meta name="color-scheme" content="dark light">
+    <script>try{var t=localStorage.getItem("solis-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+    <link rel="stylesheet" href="/static/css/styles.css?v=lucio1">
 </head>
 <body class="login-container">
     <div class="login-card">
         <div class="login-header">
             <div class="brand">
-                <div class="brand-logo">S</div>
+                <svg class="brand-logo" viewBox="-10 -4 100 108" aria-hidden="true"><path d="M8.5 0V78A13.5 13.5 0 0 0 22 91.5H80" fill="none" stroke="currentColor" stroke-width="17"/><path class="ray" d="M47.6 70.7L71.9 61.1L71.1 58.2L45.2 62.0ZM44.9 61.5L61.2 40.9L59.1 38.8L38.5 55.1ZM38.0 54.8L41.8 28.9L38.9 28.1L29.3 52.4Z" transform="translate(0 22.727) scale(0.7727)"/></svg>
                 <span class="brand-name">Solis</span>
             </div>
-            <h2 style="font-weight:700;font-size:1.5rem;letter-spacing:-0.01em;">{{T "login.title"}}</h2>
+            <h2 style="font-weight:600;font-size:1.75rem;line-height:1.2;letter-spacing:-0.01em;">{{T "login.title"}}</h2>
             <p style="color:var(--color-text-muted);font-size:0.9rem;margin-top:0.25rem;">{{T "login.subtitle"}}</p>
         </div>
 
         {{if .Error}}
-            <div style="background-color:#fee2e2; border:1px solid #fca5a5; color:#b91c1c; padding:0.75rem 1rem; border-radius:6px; font-size:0.9rem; margin-bottom:1.5rem; font-weight:500; text-align:center;">
+            <div style="background-color:var(--color-danger-bg); border:1px solid var(--color-danger-border); color:var(--color-danger); padding:0.75rem 1rem; border-radius:6px; font-size:0.9rem; margin-bottom:1.5rem; font-weight:500; text-align:center;">
                 {{.Error}}
             </div>
         {{end}}

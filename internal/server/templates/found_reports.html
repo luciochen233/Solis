@@ -9,7 +9,7 @@
 </div>
 
 {{if not .MailReady}}
-<div style="background-color:#fef3c7; border:1px solid #fcd34d; color:#92400e; padding:0.75rem 1rem; border-radius:6px; font-size:0.9rem; margin-bottom:1.25rem;">{{T "foundadmin.mail_off"}}</div>
+<div style="background-color:var(--color-warning-bg); border:1px solid var(--color-warning-border); color:var(--color-warning); padding:0.75rem 1rem; border-radius:6px; font-size:0.9rem; margin-bottom:1.25rem;">{{T "foundadmin.mail_off"}}</div>
 {{end}}
 
 <div class="card" style="padding: 0;">
@@ -33,7 +33,7 @@
                     <td data-label="{{T "foundadmin.col.time"}}" style="white-space: nowrap;">{{.CreatedAt.Format "2006-01-02 15:04"}} UTC</td>
                     <td data-label="{{T "foundadmin.col.item"}}">
                         {{if .ItemID.Valid}}<a href="/s/{{.Slug}}" style="color: var(--color-brand-primary); text-decoration: none;">{{.ItemName}}</a>{{else}}{{.ItemName}}{{end}}
-                        <div style="font-family: monospace; font-size: 0.8rem; color: var(--color-text-light);">{{.Slug}}</div>
+                        <div style="font-family: var(--font-mono); font-size: 0.8rem; color: var(--color-text-light);">{{.Slug}}</div>
                     </td>
                     <td data-label="{{T "foundadmin.col.contact"}}">
                         {{if .Phone}}<div>{{.Phone}}</div>{{end}}
@@ -48,7 +48,7 @@
                         {{else}}<span style="color: var(--color-text-light);">{{T "foundadmin.not_shared"}}</span>{{end}}
                     </td>
                     <td data-label="{{T "foundadmin.col.ip"}}">
-                        <span style="font-family: monospace; font-size: 0.85rem;">{{.IP}}</span>
+                        <span style="font-family: var(--font-mono); font-size: 0.85rem;">{{.IP}}</span>
                         <div style="font-size: 0.8rem; color: var(--color-text-light);">
                             {{if ipPlace .}}{{ipPlace .}}{{end}}
                             {{if .IPLat.Valid}} · <a href="{{mapURL .IPLat.Float64 .IPLon.Float64}}" target="_blank" rel="noopener noreferrer" style="color: var(--color-brand-primary);">{{T "foundadmin.map"}}</a>{{end}}

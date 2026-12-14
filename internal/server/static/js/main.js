@@ -618,7 +618,7 @@ function openDrawerModal(cell) {
         form.action = "/admin/drawers/edit/" + cell.dataset.drawerId;
         title.textContent = modal.dataset.titleEdit;
         nameInput.value = cell.dataset.drawerName || "";
-        colorInput.value = /^#[0-9a-fA-F]{6}$/.test(cell.dataset.drawerColor) ? cell.dataset.drawerColor : "#d97706";
+        colorInput.value = /^#[0-9a-fA-F]{6}$/.test(cell.dataset.drawerColor) ? cell.dataset.drawerColor : "#8A94A6";
         locationGroup.hidden = false;
         if (parentSelect) parentSelect.selectedIndex = 0;
     } else {
@@ -626,7 +626,7 @@ function openDrawerModal(cell) {
         form.action = "/admin/drawers/new";
         title.textContent = modal.dataset.titleCreate;
         nameInput.value = "";
-        colorInput.value = "#d97706";
+        colorInput.value = "#8A94A6";
         locationGroup.hidden = true;
     }
 

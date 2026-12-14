@@ -92,7 +92,7 @@
                                                 <!-- Soft removed actions -->
                                                 <form action="/admin/locations/restore/{{.ID}}" method="POST" style="margin: 0;">
                                                     <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                                                    <button type="submit" class="btn btn-secondary" style="padding: 0.35rem 0.65rem; font-size: 0.8rem; border-color: #10b981; color: #10b981;">
+                                                    <button type="submit" class="btn btn-secondary" style="padding: 0.35rem 0.65rem; font-size: 0.8rem; border-color: var(--color-success); color: var(--color-success);">
                                                         {{T "common.restore"}}
                                                     </button>
                                                 </form>

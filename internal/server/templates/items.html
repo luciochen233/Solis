@@ -264,8 +264,9 @@
             .wizard-step.active .step-num {
                 background-color: var(--color-brand-primary);
                 border-color: var(--color-brand-primary);
-                color: white;
-                box-shadow: 0 4px 10px rgba(217, 119, 6, 0.3);
+                background-color: var(--btn-primary-bg);
+                border-color: var(--btn-primary-bg);
+                color: var(--btn-primary-fg);
             }
 
             .wizard-step.active .step-label {
@@ -274,14 +275,13 @@
             }
 
             .wizard-step.completed .step-num {
-                background-color: #10b981;
-                border-color: #10b981;
-                color: white;
-                box-shadow: 0 4px 10px rgba(16, 185, 129, 0.2);
+                background-color: var(--color-success-bg);
+                border-color: var(--color-success);
+                color: var(--color-success);
             }
 
             .wizard-step.completed .step-label {
-                color: #10b981;
+                color: var(--color-success);
             }
 
             .wizard-line {
@@ -294,7 +294,7 @@
             }
 
             .wizard-line.completed {
-                background-color: #10b981;
+                background-color: var(--color-success);
             }
 
             .wizard-line.active {
@@ -354,7 +354,7 @@
 
             .category-card:hover {
                 transform: translateY(-4px);
-                box-shadow: 0 10px 20px -5px rgba(0, 0, 0, 0.08);
+                box-shadow: var(--shadow-lg);
                 border-color: var(--cat-color);
                 background-color: var(--cat-color-bg);
             }
@@ -362,7 +362,7 @@
             .category-badge {
                 width: 48px;
                 height: 48px;
-                border-radius: 12px;
+                border-radius: var(--radius-md);
                 background-color: var(--cat-color-badge-bg);
                 display: flex;
                 align-items: center;
@@ -409,7 +409,7 @@
 
             .pill-button:hover {
                 border-color: var(--color-brand-primary);
-                background-color: #fefaf0;
+                background-color: var(--color-brand-light);
                 color: var(--color-brand-primary);
                 transform: translateX(2px);
             }
@@ -475,7 +475,7 @@
 
                     catalog.forEach(cat => {
                         // Create beautiful HSL tints using the custom category color
-                        const color = cat.color || '#d97706';
+                        const color = cat.color || '#8A94A6';
 
                         // Simple helper to convert HEX to RGBA / transparent tint
                         const r = parseInt(color.slice(1, 3), 16);
@@ -795,7 +795,7 @@
                     </div>
                     <div>
                         <span style="font-size: 0.85rem; color: var(--color-text-light); text-transform: uppercase; font-weight: 600; display: block;">{{T "items.detail.serial_number"}}</span>
-                        <span style="font-weight: 500; font-size: 1.05rem; font-family: monospace;">{{if .Item.SerialNumber}}{{.Item.SerialNumber}}{{else}}--{{end}}</span>
+                        <span style="font-weight: 500; font-size: 1.05rem; font-family: var(--font-mono);">{{if .Item.SerialNumber}}{{.Item.SerialNumber}}{{else}}--{{end}}</span>
                     </div>
                 </div>
                 {{end}}
@@ -826,7 +826,7 @@
                         {{if .Item.ReceiptPath}}
                             <img src="/uploads/{{.Item.ReceiptPath}}" alt="Receipt">
                             <div style="position: absolute; bottom: 0.5rem; right: 0.5rem;">
-                                <a href="/uploads/{{.Item.ReceiptPath}}" target="_blank" class="btn btn-secondary" style="padding: 0.25rem 0.5rem; font-size: 0.75rem; background: white;">
+                                <a href="/uploads/{{.Item.ReceiptPath}}" target="_blank" class="btn btn-secondary" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;">
                                     {{T "items.detail.open_doc"}}
                                 </a>
                             </div>
@@ -852,7 +852,7 @@
                                 {{range $key, $value := .CustomFieldsMap}}
                                     <tr>
                                         <td style="font-weight: 600; width: 200px; color: var(--color-text-muted); padding: 0.75rem 0.5rem;">{{$key}}</td>
-                                        <td style="font-family: monospace; font-size: 0.95rem; padding: 0.75rem 0.5rem;">{{$value}}</td>
+                                        <td style="font-family: var(--font-mono); font-size: 0.95rem; padding: 0.75rem 0.5rem;">{{$value}}</td>
                                     </tr>
                                 {{end}}
                             </tbody>
@@ -873,7 +873,7 @@
                 <h4 style="font-weight: 700; color: var(--color-text-muted); font-size: 1.05rem;">{{T "items.detail.qr"}}</h4>
                 {{if .Item.ShortSlug}}
                     <img class="qr-image" src="/admin/qr/{{.Item.ShortSlug}}" alt="QR Code">
-                    <code style="font-family: monospace; background-color: var(--color-bg-base); padding: 0.35rem 0.75rem; border-radius: 4px; border: 1px solid var(--color-border); font-weight: 600; font-size: 0.95rem;">
+                    <code style="font-family: var(--font-mono); background-color: var(--color-bg-base); padding: 0.35rem 0.75rem; border-radius: 4px; border: 1px solid var(--color-border); font-weight: 600; font-size: 0.95rem;">
                         s/{{.Item.ShortSlug}}
                     </code>
                     <a href="/admin/qr/{{.Item.ShortSlug}}" download="{{.Item.Name}}_QR.png" class="btn btn-secondary" style="width: 100%; font-size: 0.85rem;">
@@ -1026,7 +1026,7 @@
                                             {{.Name}}
                                         </a>
                                         {{if .ModelNumber}}
-                                            <span style="color: var(--color-text-muted); font-size: 0.8rem; font-family: monospace;">{{T "items.model_prefix"}}: {{.ModelNumber}}</span>
+                                            <span style="color: var(--color-text-muted); font-size: 0.8rem; font-family: var(--font-mono);">{{T "items.model_prefix"}}: {{.ModelNumber}}</span>
                                         {{end}}
                                     </div>
                                 </td>
@@ -1064,7 +1064,7 @@
                                             <!-- Soft removed item actions -->
                                             <form action="/admin/items/restore/{{.ID}}" method="POST" style="margin: 0;">
                                                 <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                                                <button type="submit" class="btn btn-secondary" style="padding: 0.35rem 0.65rem; font-size: 0.8rem; border-color: #10b981; color: #10b981;">
+                                                <button type="submit" class="btn btn-secondary" style="padding: 0.35rem 0.65rem; font-size: 0.8rem; border-color: var(--color-success); color: var(--color-success);">
                                                     {{T "common.restore"}}
                                                 </button>
                                             </form>

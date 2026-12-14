@@ -196,7 +196,22 @@ enabled = true
 api_key = "replace-with-a-long-random-token"
 ```
 
-MCP clients can authenticate with `Authorization: Bearer <api_key>` or `X-API-Key: <api_key>`. Basic auth using the configured admin username and password is also accepted. The MCP endpoint exposes tools for listing, creating, updating, removing, archiving, restoring, and permanently deleting items, locations, and tags.
+MCP clients can authenticate with `Authorization: Bearer <api_key>` or `X-API-Key: <api_key>`. Basic auth using the configured admin username and password is also accepted.
+
+The tools are built so a model rarely has to look up an id first:
+
+| Tool | What it does |
+|---|---|
+| `overview` | Start here: item counts by status, every location as a path with its item count, every tag, the valid statuses. |
+| `list_items` | Search with `query` (all words must match), `location` (includes sub-locations), `tag`, `status`. Returns `{total, returned, next_offset, items}` with short summaries; page with `limit` / `offset`. |
+| `get_item` | Everything about one item, by `id`, by the `slug` on its label (or its short URL), or by `name`. |
+| `create_item`, `update_item` | Accept `location` as a name or path (`"Office / Desk shelf"`) and `tags` as names. `update_item` changes only what is sent and has `add_tags` / `remove_tags`. |
+| `move_items` | Move several items to a location in one call. |
+| `list_locations`, `create_location`, `update_location` | Locations carry their full `path`; `parent` can be a name or path. |
+| `list_tags`, `create_tag`, `update_tag` | Tags. |
+| `delete_item`, `delete_location`, `delete_tag` | `action`: `remove` (default, reversible), `archive`, `restore`, `permanent`. |
+
+Ids still work everywhere (`location_id`, `tag_ids`, `parent_id`). A misspelt argument, an unknown or ambiguous location, an unknown tag or an invalid status is answered with an error that names the valid choices. `initialize` returns short usage instructions for the model, and the server answers `ping`.
 
 ---
 
