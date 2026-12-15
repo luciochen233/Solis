@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"Solis/internal/cfaccess"
 )
 
 const (
@@ -65,7 +67,7 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 	// it — and only a successful login releases it again. Failures therefore
 	// throttle the IP; successful clients are not slowed down.
 	ip := s.clientIP(r)
-	authorized := s.mcpAPIKeyAuth(r)
+	authorized := s.mcpAPIKeyAuth(r) || s.mcpAccessAuth(r)
 	if !authorized {
 		if username, password, hasBasic := r.BasicAuth(); hasBasic {
 			if !s.authLimiter.Allow(ip) {
@@ -180,6 +182,22 @@ func (s *Server) mcpAPIKeyAuth(r *http.Request) bool {
 		return true
 	}
 	return false
+}
+
+// mcpAccessAuth reports whether Cloudflare Access vouches for the caller: the
+// request carries an Access token for the MCP application and an allowed
+// email (see [mcp.cloudflare_access]). OAuth clients sign in this way; the
+// token is verified here, so reaching this server without passing through
+// Access gains nothing.
+func (s *Server) mcpAccessAuth(r *http.Request) bool {
+	if s.mcpAccess == nil || r.Header.Get(cfaccess.Header) == "" {
+		return false
+	}
+	if _, err := s.mcpAccess.Email(r); err != nil {
+		log.Printf("mcp cloudflare access sign-in refused from %s: %v", s.clientIP(r), err)
+		return false
+	}
+	return true
 }
 
 func (s *Server) validMCPOrigin(r *http.Request) bool {
