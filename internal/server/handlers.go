@@ -61,6 +61,7 @@ type PageData struct {
 	SlugLength       int
 	ShowRemoved      bool
 	IsAuthenticated  bool
+	LabelPrinting    bool // a label service is configured and the visitor is the admin
 	CurrentLocation  *db.Location
 	Breadcrumbs      []db.Location
 	ChildLocations   []db.Location
@@ -1533,6 +1534,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 	data.Lang = s.i18n.Lang()
 	data.IsAuthenticated = s.isAuthenticated(r)
 	data.GuestLocations = s.cfg.Server.PublicLocations
+	data.LabelPrinting = data.IsAuthenticated && len(s.labels) > 0
 	if err := renderTemplate(w, name, data); err != nil {
 		log.Printf("Template execution error for %s: %v", name, err)
 		http.Error(w, "Template execution error", http.StatusInternalServerError)

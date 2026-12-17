@@ -743,6 +743,12 @@
         </div>
         <div style="display: flex; gap: 0.5rem;">
             {{if .IsAuthenticated}}
+                {{if and .LabelPrinting (ne .Item.LifecycleState "removed")}}
+                <button type="button" class="btn btn-secondary" data-print-label="{{.Item.ID}}">
+                    {{template "label_icon"}}
+                    {{T "labels.print_label"}}
+                </button>
+                {{end}}
                 <a href="/admin/items/edit/{{.Item.ID}}" class="btn btn-primary">
                     {{T "items.detail.edit"}}
                 </a>
@@ -938,7 +944,14 @@
             <h1>{{T "items.title"}}</h1>
             <p>{{T "items.subtitle"}}</p>
         </div>
-        <div>
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            {{if .LabelPrinting}}
+            <button type="button" class="btn btn-secondary" id="label-print-selected" disabled>
+                {{template "label_icon"}}
+                {{T "labels.print_selected"}}
+                <span id="label-selected-count" class="label-selected-count" hidden></span>
+            </button>
+            {{end}}
             <a href="/admin/items/new" class="btn btn-primary">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width: 18px; height: 18px;">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
@@ -998,6 +1011,9 @@
             <table class="data-table data-table--responsive">
                 <thead>
                     <tr>
+                        {{if .LabelPrinting}}
+                        <th style="width: 44px;"><input type="checkbox" id="label-select-all" aria-label="{{T "labels.select_all"}}"></th>
+                        {{end}}
                         <th style="width: 80px;">{{T "items.col.qr"}}</th>
                         <th>{{T "items.col.name"}}</th>
                         <th>{{T "items.col.location"}}</th>
@@ -1011,6 +1027,13 @@
                     {{if .Items}}
                         {{range .Items}}
                             <tr class="{{if eq .LifecycleState "removed"}}lifecycle-removed{{else if eq .LifecycleState "archived"}}lifecycle-archived{{end}}">
+                                {{if $.LabelPrinting}}
+                                <td data-label="{{T "labels.col.select"}}" style="vertical-align: middle;">
+                                    {{if ne .LifecycleState "removed"}}
+                                    <input type="checkbox" class="label-select" value="{{.ID}}" aria-label="{{T "labels.select_item"}}: {{.Name}}">
+                                    {{end}}
+                                </td>
+                                {{end}}
                                 <td data-label="{{T "items.col.qr"}}" style="text-align: center; vertical-align: middle;">
                                     {{if .ShortSlug}}
                                         <a href="javascript:void(0)" onclick="openQRModal('{{.ShortSlug}}', '{{.Name}}')">
@@ -1114,7 +1137,7 @@
                         {{end}}
                     {{else}}
                         <tr>
-                            <td colspan="7" style="text-align: center; color: var(--color-text-light); padding: 5rem 1rem;">
+                            <td colspan="{{if .LabelPrinting}}8{{else}}7{{end}}" style="text-align: center; color: var(--color-text-light); padding: 5rem 1rem;">
                                 <div style="display: flex; flex-direction: column; align-items: center; gap: 1rem;">
                                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1" stroke="currentColor" style="width: 64px; height: 64px; color: var(--color-text-light);">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z" />
@@ -1133,4 +1156,5 @@
     </div>
 {{end}}
 
+{{if and .LabelPrinting (not .FormMode)}}{{template "label_dialog" .}}{{end}}
 {{end}}

@@ -2138,3 +2138,165 @@ body.drag-no-select * {
 }
 :root[data-theme="light"] .theme-toggle .theme-icon-dark { display: none; }
 :root[data-theme="light"] .theme-toggle .theme-icon-light { display: block; }
+
+/* Label print dialog (label_dialog.html, labels.js) */
+.label-dialog {
+    width: min(820px, calc(100vw - 2rem));
+    max-height: calc(100vh - 2rem);
+    margin: auto;
+    padding: 0;
+    overflow: auto;
+    color: var(--color-text-main);
+    background: var(--color-bg-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-pop);
+}
+/* Parts the script hides stay hidden whatever display their class sets. */
+.label-dialog [hidden] { display: none; }
+.label-dialog::backdrop {
+    background: var(--color-overlay);
+    backdrop-filter: blur(4px);
+}
+.label-dialog-head,
+.label-dialog-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1.1rem 1.5rem;
+}
+.label-dialog-head { border-bottom: 1px solid var(--color-border); }
+.label-dialog-head h3 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 1.25rem;
+}
+.label-dialog-foot {
+    justify-content: flex-end;
+    border-top: 1px solid var(--color-border);
+}
+.label-dialog-close {
+    background: none;
+    border: none;
+    font-size: 1.5rem;
+    line-height: 1;
+    cursor: pointer;
+    color: var(--color-text-light);
+}
+.label-dialog-close:hover { color: var(--color-text-main); }
+.label-dialog-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 15rem;
+    gap: 1.5rem;
+    padding: 1.5rem;
+}
+.label-preview { min-width: 0; }
+/* The paper is white in both themes: the bitmap is the dots that will print. */
+.label-paper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 10rem;
+    padding: 0.5rem;
+    background: #fff;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+}
+.label-paper img {
+    display: block;
+    max-width: 100%;
+    image-rendering: pixelated;
+    transition: opacity 0.15s var(--ease);
+}
+.label-paper.is-stale img { opacity: 0.35; }
+.label-placeholder {
+    color: var(--lucio-ash);
+    font-size: 0.9rem;
+}
+.label-preview-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 2.25rem;
+    margin-top: 0.5rem;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    color: var(--color-text-muted);
+}
+.label-pager {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    white-space: nowrap;
+}
+.label-pager .btn { padding: 0.1rem 0.6rem; font-size: 1.1rem; line-height: 1.4; }
+.label-on-page {
+    font-size: 0.85rem;
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+}
+.label-warnings {
+    list-style: none;
+    margin: 0.75rem 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+.label-warnings li,
+.label-printer.is-offline {
+    padding: 0.5rem 0.75rem;
+    font-size: 0.85rem;
+    color: var(--color-text-main);
+    background: var(--color-warning-bg);
+    border: 1px solid var(--color-warning-border);
+    border-radius: var(--radius-sm);
+}
+.label-controls .form-group:last-of-type { margin-bottom: 1rem; }
+.label-hint {
+    margin-top: 0.35rem;
+    font-size: 0.8rem;
+    color: var(--color-text-light);
+}
+.label-printer {
+    font-size: 0.85rem;
+    color: var(--color-text-muted);
+}
+.label-printer button {
+    margin-top: 0.5rem;
+    padding: 0.25rem 0.6rem;
+    font-size: 0.8rem;
+}
+.label-status {
+    margin: 0 1.5rem 1.25rem;
+    font-size: 0.9rem;
+}
+.label-status:empty { display: none; }
+.label-status p {
+    margin: 0;
+    padding: 0.6rem 0.85rem;
+    border: 1px solid var(--color-border);
+    border-left-width: 2px;
+    border-radius: var(--radius-sm);
+}
+.label-status p + p { margin-top: 0.4rem; }
+.label-status .is-error { border-color: var(--color-danger-border); background: var(--color-danger-bg); }
+.label-status .is-warn { border-color: var(--color-warning-border); background: var(--color-warning-bg); }
+.label-status .is-ok { border-left-color: var(--color-success); }
+.label-selected-count {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    color: var(--color-text-muted);
+}
+.btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    box-shadow: none;
+}
+/* Below this the preview takes the full width, so the bitmap still fits 1:1. */
+@media (max-width: 860px) {
+    .label-dialog-body { grid-template-columns: 1fr; }
+}

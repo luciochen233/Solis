@@ -103,7 +103,8 @@ func initTemplates(translator *i18n.Translator) {
 	templateMap = make(map[string]*template.Template)
 
 	// Pages that use the base layout — each gets its own template set
-	// so their {{define "content"}} blocks don't collide.
+	// so their {{define "content"}} blocks don't collide. label_dialog.html
+	// is a partial (the label print dialog) any of them may include.
 	layoutPages := []string{
 		"items.html",
 		"locations.html",
@@ -118,7 +119,7 @@ func initTemplates(translator *i18n.Translator) {
 
 	for _, page := range layoutPages {
 		t := template.Must(
-			template.New("").Funcs(templateFuncs).ParseFS(templateFS, "templates/base.html", "templates/"+page),
+			template.New("").Funcs(templateFuncs).ParseFS(templateFS, "templates/base.html", "templates/label_dialog.html", "templates/"+page),
 		)
 		templateMap[page] = t
 	}

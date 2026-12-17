@@ -50,8 +50,15 @@ type Server struct {
 	// glimmer is set when item QR codes should use Glimmer short links
 	// ([shortlinks] provider = "glimmer"); nil means the built-in /s/ links.
 	glimmer *shortlink.Glimmer
-	catalog []config.CatalogCategory
-	i18n    *i18n.Translator
+	// labels are the label services item labels can be printed on
+	// ([[labels.targets]]); empty means label printing is off.
+	labels []*labelTarget
+	// How long print_item_label watches its jobs and how often it looks;
+	// zero values mean the defaults (see mcp_labels.go).
+	labelJobWait time.Duration
+	labelJobPoll time.Duration
+	catalog      []config.CatalogCategory
+	i18n         *i18n.Translator
 }
 
 func New(cfg *config.Config, database *db.DB) *Server {
@@ -75,6 +82,7 @@ func New(cfg *config.Config, database *db.DB) *Server {
 
 	return &Server{
 		glimmer:     glimmer,
+		labels:      newLabelTargets(cfg.Labels),
 		cfg:         cfg,
 		access:      cfaccess.New(cfg.Admin.CloudflareAccess),
 		mcpAccess:   newAccessChecker(cfg.MCP.CloudflareAccess),
@@ -221,6 +229,14 @@ func (s *Server) Start() error {
 	// 10. QR & Labels
 	mux.HandleFunc("GET /admin/qr/{slug}", s.requireAuth(s.handleQR))
 	mux.HandleFunc("GET /admin/print", s.requireAuth(s.handlePrintLabels))
+
+	// 10a. Label printing on a label service (the dialog in labels.js)
+	if len(s.labels) > 0 {
+		mux.HandleFunc("GET /admin/labels/describe", s.requireAuth(s.labelDeadline(s.handleLabelDescribe)))
+		mux.HandleFunc("POST /admin/labels/preview", s.requireAuth(s.requireCSRF(s.labelDeadline(s.handleLabelPreview))))
+		mux.HandleFunc("POST /admin/labels/print", s.requireAuth(s.requireCSRF(s.labelDeadline(s.handleLabelPrint))))
+		mux.HandleFunc("GET /admin/labels/job", s.requireAuth(s.labelDeadline(s.handleLabelJob)))
+	}
 
 	// 10b. Found-item reports: public submit, admin list
 	mux.HandleFunc("POST /found/{slug}", s.requireCSRF(s.handleFoundReport))
