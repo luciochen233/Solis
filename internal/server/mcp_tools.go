@@ -51,11 +51,19 @@ func (s *Server) handleMCPToolCall(w http.ResponseWriter, req mcpRequest) {
 		"create_tag":      s.mcpCreateTag,
 		"update_tag":      s.mcpUpdateTag,
 		"delete_tag":      s.mcpDeleteTag,
+
+		"list_label_printers": s.mcpListLabelPrinters,
+		"preview_item_label":  s.mcpPreviewItemLabel,
+		"print_item_label":    s.mcpPrintItemLabel,
 	}
 	handler, ok := handlers[params.Name]
 	if !ok {
 		writeMCPError(w, req.ID, -32602, "Unknown tool: "+params.Name+". Call tools/list for the available tools.")
 		return
+	}
+
+	if mcpLabelTools[params.Name] {
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(labelCallTimeout + 5*time.Second))
 	}
 
 	result, err := mcpCheckArguments(params.Name, params.Arguments)
@@ -70,15 +78,22 @@ func (s *Server) handleMCPToolCall(w http.ResponseWriter, req mcpRequest) {
 		return
 	}
 
+	// A result is one block of JSON text; a tool that also has pictures to
+	// show (a label preview) returns them as image blocks after it.
+	var images []string
+	if rich, ok := result.(*mcpRich); ok {
+		result, images = rich.Value, rich.PNGs
+	}
 	payload, err := json.Marshal(result)
 	if err != nil {
 		writeMCPError(w, req.ID, -32603, "Failed to encode tool result")
 		return
 	}
-	writeMCPResult(w, req.ID, map[string]any{
-		"content": []map[string]string{{"type": "text", "text": string(payload)}},
-		"isError": false,
-	})
+	content := []map[string]string{{"type": "text", "text": string(payload)}}
+	for _, png := range images {
+		content = append(content, map[string]string{"type": "image", "data": png, "mimeType": "image/png"})
+	}
+	writeMCPResult(w, req.ID, map[string]any{"content": content, "isError": false})
 }
 
 // mcpCheckArguments rejects argument names the tool does not have. A silently

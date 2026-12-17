@@ -17,7 +17,7 @@ import (
 
 const (
 	mcpProtocolVersion = "2025-06-18"
-	mcpServerVersion   = "0.2.0"
+	mcpServerVersion   = "0.3.0"
 )
 
 var mcpSupportedVersions = []string{"2025-06-18", "2025-03-26", "2024-11-05"}
@@ -30,7 +30,9 @@ const mcpInstructions = `Solis is a home inventory. Items live in locations and 
 - Find things with "list_items" (query, location, tag, status). It returns short summaries; "get_item" returns everything about one item.
 - Wherever an id is accepted you can give a name instead: location "Garage" or "Office / Desk shelf", tags ["Tools", "Fragile"], get_item name "torque wrench".
 - update_* tools change only the fields you send. "move_items" moves many items at once.
-- delete_* tools default to "remove", a soft delete that "restore" undoes. "permanent" cannot be undone: ask the user first.`
+- delete_* tools default to "remove", a soft delete that "restore" undoes. "permanent" cannot be undone: ask the user first.
+- "print_item_label" prints an item's label (name, QR code, a short note) on the label printer; how the label looks is decided by the printer's own service, not here. Print only when the user asks for it. "preview_item_label" shows the same label as an image and prints nothing.
+- If a print ends "unconfirmed" the label has very likely printed: never print it again on your own, ask the user to look at the paper.`
 
 type mcpRequest struct {
 	JSONRPC string          `json:"jsonrpc"`

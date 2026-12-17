@@ -28,6 +28,12 @@ func mcpTool(name, title, description string, readOnly, destructive bool, requir
 	}
 }
 
+// openWorld marks a tool that reaches a system outside Solis.
+func openWorld(tool map[string]any) map[string]any {
+	tool["annotations"].(map[string]any)["openWorldHint"] = true
+	return tool
+}
+
 const (
 	mcpLocationHelp = `Location as a name ("Garage"), a path ("Office / Desk shelf") or an id.`
 	mcpStatusHelp   = "One of: In Use, In Storage, Borrowed, Lost, Disposed."
@@ -194,5 +200,31 @@ func mcpTools() []map[string]any {
 		mcpTool("delete_tag", "Remove, archive or restore a tag",
 			`Change a tag's lifecycle. The default action "remove" is a soft delete that "restore" undoes. Use "permanent" only when the user has clearly asked for it.`,
 			false, true, []string{"id"}, lifecycle("tag")),
+
+		openWorld(mcpTool("list_label_printers", "List label printers",
+			"The label printers Solis can print item labels on, asked live: whether each printer is online, the paper in it, the label styles on offer, the fields a label carries and the limits of one print. Takes no arguments. Errors if label printing is not set up.",
+			true, false, nil, mcpProps{})),
+
+		// Not read-only: the first label for an item may create its short link.
+		openWorld(mcpTool("preview_item_label", "Preview an item's label",
+			`Show the label that print_item_label would print, without printing: returns what would be sent (name, QR link, note), any warnings from the label service (e.g. text cut to fit) and each page as an image. Give one item by id, slug or name, or several with ids. Example: {"name": "torque wrench"}.`,
+			false, false, nil, labelProps())),
+
+		openWorld(mcpTool("print_item_label", "Print an item's label",
+			`Print a label for one item (id, slug or name) or several (ids) on the label printer. Uses paper: call it when the user asked for a print. Returns what was sent, warnings, and each print job with its status after a wait of a few seconds, plus a summary. Statuses: "done" printed; "queued"/"printing" still going, it finishes on its own; "failed" did not print; "unconfirmed" very likely printed, the printer just did not confirm: do not print again, ask the user to look at the paper. Never repeat a print because of a timeout or an unclear answer. Example: {"id": 12, "copies": 2}.`,
+			false, false, nil, labelProps())),
+	}
+}
+
+func labelProps() mcpProps {
+	return mcpProps{
+		"id":      mcpProp("integer", "Item id."),
+		"slug":    mcpProp("string", "The short code on the item's label, or its short URL."),
+		"name":    mcpProp("string", "Item name; exact or partial, case does not matter."),
+		"ids":     map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "Ids of several items, one label each, in this order. Use instead of id, slug and name."},
+		"note":    mcpProp("string", `The label's short note line. Default: taken from the item (usually its public note). "" prints no note. With ids, every label gets this note.`),
+		"style":   mcpProp("string", "A label style from list_label_printers, by id or name. Default: the printer's default style."),
+		"copies":  mcpProp("integer", "How many times to print the whole run. Default 1."),
+		"printer": mcpProp("string", "Which label printer, by id or name from list_label_printers. Default: the default printer."),
 	}
 }
