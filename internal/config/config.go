@@ -5,11 +5,13 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"regexp"
 	"time"
 
 	"github.com/BurntSushi/toml"
 
 	"Solis/internal/cfaccess"
+	"Solis/internal/labelprint"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -23,6 +25,95 @@ type Config struct {
 	Found      FoundConfig      `toml:"found"`
 	SMTP       SMTPConfig       `toml:"smtp"`
 	Shortlinks ShortlinksConfig `toml:"shortlinks"`
+	Labels     LabelsConfig     `toml:"labels"`
+}
+
+// LabelsConfig lists the label services Solis can print item labels on.
+// Without a target the feature is off everywhere.
+type LabelsConfig struct {
+	Targets []LabelTarget `toml:"targets"`
+}
+
+// LabelTarget is one label service (and so one printer and paper) reached
+// with niimbot's "apps" protocol. Solis sends it an item's name, QR link and
+// a note; the service owns the label's layout.
+type LabelTarget struct {
+	// Name is shown in the print dialog; ID is the short handle used in URLs
+	// and MCP arguments.
+	Name string `toml:"name"`
+	ID   string `toml:"id"`
+	// URL is the service's apps address, e.g. http://100.64.0.5:8768.
+	URL string `toml:"url"`
+	// App and Key are this application's id and pre-shared key there.
+	App string `toml:"app"`
+	Key string `toml:"key"`
+	// Default marks the target the dialog and the MCP tools start with;
+	// without one it is the first in the list.
+	Default bool `toml:"default"`
+	// NoteFrom says which item field fills the label's note unless a print
+	// overrides it: public_note (the default), model_number, location,
+	// description or none.
+	NoteFrom string `toml:"note_from"`
+}
+
+// Values of LabelTarget.NoteFrom.
+const (
+	NoteFromPublicNote  = "public_note"
+	NoteFromModelNumber = "model_number"
+	NoteFromLocation    = "location"
+	NoteFromDescription = "description"
+	NoteFromNone        = "none"
+)
+
+var labelTargetID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
+
+// validate checks the targets and fills in their defaults.
+func (c *LabelsConfig) validate() error {
+	seen := map[string]bool{}
+	defaults := 0
+	for i := range c.Targets {
+		t := &c.Targets[i]
+		where := fmt.Sprintf("labels.targets[%d]", i)
+		if !labelTargetID.MatchString(t.ID) {
+			return fmt.Errorf("%s: id must be 1 to 32 lower-case letters, digits or dashes, not %q", where, t.ID)
+		}
+		where = fmt.Sprintf("labels target %q", t.ID)
+		if seen[t.ID] {
+			return fmt.Errorf("%s: the id is used twice", where)
+		}
+		seen[t.ID] = true
+		if t.Name == "" {
+			t.Name = t.ID
+		}
+		u, err := url.Parse(t.URL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return fmt.Errorf("%s: url must be an http(s) URL", where)
+		}
+		if t.App == "" {
+			return fmt.Errorf("%s: app is required (this application's id at the label service)", where)
+		}
+		// Never echo the key, not even a wrong one.
+		if _, err := labelprint.ParseKey(t.Key); err != nil {
+			return fmt.Errorf("%s: %v", where, err)
+		}
+		switch t.NoteFrom {
+		case "":
+			t.NoteFrom = NoteFromPublicNote
+		case NoteFromPublicNote, NoteFromModelNumber, NoteFromLocation, NoteFromDescription, NoteFromNone:
+		default:
+			return fmt.Errorf("%s: note_from must be public_note, model_number, location, description or none, not %q", where, t.NoteFrom)
+		}
+		if t.Default {
+			defaults++
+		}
+	}
+	if defaults > 1 {
+		return fmt.Errorf("labels: only one target may be the default")
+	}
+	if defaults == 0 && len(c.Targets) > 0 {
+		c.Targets[0].Default = true
+	}
+	return nil
 }
 
 // ShortlinksConfig chooses what the QR codes on item labels point to.
@@ -221,6 +312,10 @@ func Load(path string) (*Config, error) {
 		}
 	default:
 		return nil, fmt.Errorf("shortlinks.provider must be \"builtin\" or \"glimmer\", not %q", cfg.Shortlinks.Provider)
+	}
+
+	if err := cfg.Labels.validate(); err != nil {
+		return nil, err
 	}
 
 	if cfg.Server.ProxyHops < 1 {

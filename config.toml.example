@@ -111,3 +111,24 @@ provider = "builtin"
 glimmer_url = ""
 # This application's key from Glimmer's [[api.keys]] (not Glimmer's admin key).
 glimmer_api_key = ""
+
+
+# Label printing (optional). Each [[labels.targets]] block is a label service
+# that speaks niimbot's "apps" protocol; add a block per printer or service.
+# Solis sends it an item's name, the link for its QR code and a short note,
+# sealed with the key below; the service decides how the label looks and
+# returns the preview shown in the print dialog. Without a block the "Print
+# label" buttons and the MCP print tools are off.
+# [[labels.targets]]
+# name = "B21 at home"       # shown in the print dialog
+# id = "home"                # short handle used in URLs and MCP arguments
+# # The service's apps address (for niimbot: its Tailscale address, port 8768).
+# url = "http://100.64.0.5:8768"
+# # This application's id and key at the service. niimbot shows the key once,
+# # in its Apps tab, when the app is created or its key is renewed.
+# app = "solis"
+# key = "<43-character key from the label service>"
+# default = true             # the target the dialog starts with (else the first)
+# # Which item field fills the label's note unless a print overrides it:
+# # public_note (default), model_number, location, description or none.
+# note_from = "public_note"
