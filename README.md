@@ -212,8 +212,32 @@ The tools are built so a model rarely has to look up an id first:
 | `list_locations`, `create_location`, `update_location` | Locations carry their full `path`; `parent` can be a name or path. |
 | `list_tags`, `create_tag`, `update_tag` | Tags. |
 | `delete_item`, `delete_location`, `delete_tag` | `action`: `remove` (default, reversible), `archive`, `restore`, `permanent`. |
+| `list_label_printers`, `preview_item_label`, `print_item_label` | Label printing (see below). Items by `id`, `slug`, `name` or several `ids`; optional `note`, `style`, `copies`, `printer`. The preview returns each page as an image. |
 
 Ids still work everywhere (`location_id`, `tag_ids`, `parent_id`). A misspelt argument, an unknown or ambiguous location, an unknown tag or an invalid status is answered with an error that names the valid choices. `initialize` returns short usage instructions for the model, and the server answers `ping`.
+
+### Label printing
+
+Solis can print an item's label on a label printer through a separate label service that speaks niimbot's "apps" protocol. Solis only says what the label is about; the service decides how it looks (fields, text lengths, layout, fonts, paper) and draws the preview. Changing a label's design is done in the service, never here.
+
+```toml
+[[labels.targets]]
+name = "B21 at home"        # shown in the print dialog
+id = "home"                 # short handle used in URLs and MCP arguments
+url = "http://100.64.0.5:8768"   # the service's apps address (niimbot: its Tailscale address, port 8768)
+app = "solis"               # this application's id at the service
+key = "<43-character key from the label service>"
+default = true              # the target the dialog starts with (else the first one)
+note_from = "public_note"   # public_note (default), model_number, location, description or none
+```
+
+Add one block per printer or service. Without a block the feature is off: no buttons, and the MCP tools answer that printing is not set up.
+
+- **Getting the key.** In the label service's page, open the Apps tab, create the app (id `solis`, or use its "Solis" preset) and copy the key into `key`. It is shown once, when the app is created or its key is renewed. Restart Solis after editing the config.
+- **What is sent.** Per label: the item's **name**, the **link** its QR code should carry (the same link Solis's own QR image uses: the Glimmer short link when `[shortlinks]` uses Glimmer, otherwise `<base_url>/s/<slug>`) and a short **note**. The note comes from the item field named by `note_from` and can be changed for one print in the dialog or with the MCP `note` argument. A field the service does not ask for is not sent. Nothing else about the item leaves Solis, and nothing about a print is stored.
+- **How it travels.** Plain HTTP to the service's address, meant for a private network such as Tailscale. Every request and answer is sealed with the pre-shared key (AES-256-GCM with keys derived by HKDF-SHA256), which encrypts it and proves both sides hold the key. The two machines' clocks must agree to within two minutes.
+- **In the admin UI.** An item's page has **Print label**; the items list has tick boxes and **Print labels** for several at once. The dialog shows the bitmap the service will print, its warnings (for example a note cut to fit), and after **Print** how each page ended. "Very likely printed" means the printer received everything but did not confirm the end: look at the paper before printing again. Solis never repeats a print by itself.
+- **Trying it without a printer.** `go run ./internal/labelprint/fakeservice/cmd -key <key>` runs a stand-in service on `127.0.0.1:8768` that draws a mock label and prints nothing.
 
 ---
 
