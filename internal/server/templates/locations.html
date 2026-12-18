@@ -118,14 +118,14 @@
                                                         <form action="/admin/locations/remove/{{.ID}}" method="POST" style="margin: 0;">
                                                             <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
                                                             <button type="submit" class="actions-dropdown-item text-danger">
-                                                                🗑 {{T "common.remove"}}
+                                                                {{T "common.remove"}}
                                                             </button>
                                                         </form>
                                                         {{if ne .LifecycleState "archived"}}
                                                             <form action="/admin/locations/archive/{{.ID}}" method="POST" style="margin: 0;">
                                                                 <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
                                                                 <button type="submit" class="actions-dropdown-item text-warning">
-                                                                    📦 {{T "common.archive"}}
+                                                                    {{T "common.archive"}}
                                                                 </button>
                                                             </form>
                                                         {{end}}

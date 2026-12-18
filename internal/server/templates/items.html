@@ -1107,14 +1107,14 @@
                                                     <form action="/admin/items/remove/{{.ID}}" method="POST" style="margin: 0;">
                                                         <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
                                                         <button type="submit" class="actions-dropdown-item text-danger">
-                                                            🗑 {{T "items.remove_item"}}
+                                                            {{T "items.remove_item"}}
                           </button>
                                                     </form>
                                                     {{if ne .LifecycleState "archived"}}
                                                         <form action="/admin/items/archive/{{.ID}}" method="POST" style="margin: 0;">
                                                             <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
                                                             <button type="submit" class="actions-dropdown-item text-warning">
-                                                                📦 {{T "items.archive_item"}}
+                                                                {{T "items.archive_item"}}
                                                             </button>
                                                         </form>
                                                     {{end}}
