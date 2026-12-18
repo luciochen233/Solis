@@ -23,7 +23,7 @@
 </form>
 
 <div class="sort-root-dropzone dropzone" data-location-id="0" data-type="location">
-    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width: 18px; height: 18px;">
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width: 18px; height: 18px;">
         <path stroke-linecap="round" stroke-linejoin="round" d="M12 19.5v-15m0 0l-6.75 6.75M12 4.5l6.75 6.75" />
     </svg>
     <span>{{T "locations.move_to_root"}}</span>
@@ -58,7 +58,7 @@
                                         <div class="loc-name-cell" style="padding-left: {{.Indent}}px;">
                                             {{if .HasChildren}}
                                                 <button type="button" class="loc-caret" onclick="toggleLocChildren(this, '{{.ID}}')" aria-expanded="false" aria-label="{{T "locations.toggle_children"}}">
-                                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width: 13px; height: 13px;">
+                                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width: 13px; height: 13px;">
                                                         <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
                                                     </svg>
                                                 </button>
@@ -80,14 +80,14 @@
                                                 {{.ParentName.String}} &rarr;
                                             </span>
                                         {{else}}
-                                            <span style="color: var(--color-text-light); font-size: 0.85rem;">{{T "common.root"}}</span>
+                                            <span style="color: var(--color-text-muted); font-size: 0.85rem;">{{T "common.root"}}</span>
                                         {{end}}
                                     </td>
                                     <td data-label="{{T "common.description"}}" style="color: var(--color-text-muted); font-size: 0.9rem;">{{.Description}}</td>
                                     <td data-label="{{T "common.actions"}}" class="actions-cell" style="text-align: right;">
                                         <div style="display: inline-flex; gap: 0.5rem; align-items: center;">
                                             {{if eq .ID 1}}
-                                                <span style="color: var(--color-text-light); font-size: 0.8rem; font-style: italic; padding: 0.35rem 0.65rem;">{{T "common.locked"}}</span>
+                                                <span style="color: var(--color-text-muted); font-size: 0.8rem; padding: 0.35rem 0.65rem;">{{T "common.locked"}}</span>
                                             {{else if eq .LifecycleState "removed"}}
                                                 <!-- Soft removed actions -->
                                                 <form action="/admin/locations/restore/{{.ID}}" method="POST" style="margin: 0;">
@@ -138,7 +138,7 @@
                             {{end}}
                         {{else}}
                             <tr>
-                                <td colspan="4" style="text-align: center; color: var(--color-text-light); padding: 3rem 1rem;">
+                                <td colspan="4" style="text-align: center; color: var(--color-text-muted); padding: 3rem 1rem;">
                                     {{T "locations.empty"}}
                                 </td>
                             </tr>
@@ -193,7 +193,7 @@
                                 <input type="number" name="grid_cols" class="form-control" min="1" max="20" value="{{if gt .EditingLocation.GridCols 0}}{{.EditingLocation.GridCols}}{{else}}4{{end}}" style="width: 5.5rem;" aria-label="{{T "locations.grid_cols"}}">
                                 <span style="color: var(--color-text-muted); font-size: 0.85rem;">{{T "locations.grid_dims"}}</span>
                             </div>
-                            <p style="color: var(--color-text-light); font-size: 0.8rem; margin-top: 0.4rem;">{{T "locations.container_array_hint"}}</p>
+                            <p style="color: var(--color-text-muted); font-size: 0.8rem; margin-top: 0.4rem;">{{T "locations.container_array_hint"}}</p>
                         </div>
                     </div>
 
@@ -239,7 +239,7 @@
                                 <input type="number" name="grid_cols" class="form-control" min="1" max="20" value="4" style="width: 5.5rem;" aria-label="{{T "locations.grid_cols"}}">
                                 <span style="color: var(--color-text-muted); font-size: 0.85rem;">{{T "locations.grid_dims"}}</span>
                             </div>
-                            <p style="color: var(--color-text-light); font-size: 0.8rem; margin-top: 0.4rem;">{{T "locations.container_array_hint"}}</p>
+                            <p style="color: var(--color-text-muted); font-size: 0.8rem; margin-top: 0.4rem;">{{T "locations.container_array_hint"}}</p>
                         </div>
                     </div>
 

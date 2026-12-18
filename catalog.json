@@ -9,7 +9,10 @@
 // Each Category has:
 //   - "id": A unique string key for the category (e.g. "tech")
 //   - "name": A human-readable name of the category (e.g. "Tech & Electronics")
-//   - "color": A tailored accent color hex/hsl for premium visual button rendering
+//   - "color": The category colour, one of the Lucio brand tag colours (paper-3 #D9D6CD,
+//              ash-light #A6A9B3, steel #8A94A6, ash #666A74, steel-deep #3F4B60,
+//              beam-deep #5E5238, ash-dark #43464F). Never a semantic colour (moss,
+//              info, cinnabar). It also becomes the colour of the category's tag.
 //   - "items": An array of Item objects.
 //
 // Each Item has:
@@ -28,7 +31,7 @@
   {
     "id": "tech",
     "name": "Tech & Electronics",
-    "color": "#3b82f6",
+    "color": "#8A94A6",
     "items": [
       {
         "name": "Smartphones",
@@ -67,7 +70,7 @@
   {
     "id": "kitchen",
     "name": "Kitchen Appliances",
-    "color": "#ec4899",
+    "color": "#5E5238",
     "items": [
       {
         "name": "Coffee Makers",
@@ -106,7 +109,7 @@
   {
     "id": "furniture",
     "name": "Furniture",
-    "color": "#8b5cf6",
+    "color": "#3F4B60",
     "items": [
       {
         "name": "Office Chairs",
@@ -145,7 +148,7 @@
   {
     "id": "office",
     "name": "Office Supplies",
-    "color": "#06b6d4",
+    "color": "#A6A9B3",
     "items": [
       {
         "name": "Paper Shredders",
@@ -184,7 +187,7 @@
   {
     "id": "tools",
     "name": "Tools & Hardware",
-    "color": "#f97316",
+    "color": "#666A74",
     "items": [
       {
         "name": "Power Drills",
@@ -223,7 +226,7 @@
   {
     "id": "fitness",
     "name": "Fitness & Sports",
-    "color": "#10b981",
+    "color": "#D9D6CD",
     "items": [
       {
         "name": "Treadmills",
@@ -262,7 +265,7 @@
   {
     "id": "entertainment",
     "name": "Home Entertainment",
-    "color": "#eab308",
+    "color": "#43464F",
     "items": [
       {
         "name": "Televisions",
@@ -301,7 +304,7 @@
   {
     "id": "outdoor",
     "name": "Gardening & Outdoor",
-    "color": "#14b8a6",
+    "color": "#8A94A6",
     "items": [
       {
         "name": "Lawn Mowers",
@@ -340,7 +343,7 @@
   {
     "id": "lighting",
     "name": "Lighting & Lamps",
-    "color": "#f59e0b",
+    "color": "#5E5238",
     "items": [
       {
         "name": "Desk Lamps",
@@ -379,7 +382,7 @@
   {
     "id": "cleaning",
     "name": "Cleaning & Laundry",
-    "color": "#6366f1",
+    "color": "#3F4B60",
     "items": [
       {
         "name": "Vacuum Cleaners",
@@ -418,7 +421,7 @@
   {
     "id": "smarthome",
     "name": "Smart Home Devices",
-    "color": "#059669",
+    "color": "#A6A9B3",
     "items": [
       {
         "name": "Smart Speakers",
@@ -457,7 +460,7 @@
   {
     "id": "stationery",
     "name": "Books & Stationery",
-    "color": "#a855f7",
+    "color": "#666A74",
     "items": [
       {
         "name": "Notebooks",
@@ -496,7 +499,7 @@
   {
     "id": "security",
     "name": "Security & Safety",
-    "color": "#ef4444",
+    "color": "#D9D6CD",
     "items": [
       {
         "name": "Smoke Detectors",
@@ -535,7 +538,7 @@
   {
     "id": "storage",
     "name": "Storage & Organization",
-    "color": "#22c55e",
+    "color": "#43464F",
     "items": [
       {
         "name": "Plastic Bins",
@@ -574,7 +577,7 @@
   {
     "id": "audio",
     "name": "Audio & Instruments",
-    "color": "#4f46e5",
+    "color": "#8A94A6",
     "items": [
       {
         "name": "Headphones",

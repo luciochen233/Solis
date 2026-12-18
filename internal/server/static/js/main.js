@@ -606,7 +606,6 @@ function openDrawerModal(cell) {
     const form = document.getElementById("drawer-modal-form");
     const title = document.getElementById("drawer-modal-title");
     const nameInput = document.getElementById("drawer-form-name");
-    const colorInput = document.getElementById("drawer-form-color");
     const locationGroup = document.getElementById("drawer-form-location-group");
     const parentSelect = document.getElementById("drawer-form-parent");
 
@@ -618,7 +617,7 @@ function openDrawerModal(cell) {
         form.action = "/admin/drawers/edit/" + cell.dataset.drawerId;
         title.textContent = modal.dataset.titleEdit;
         nameInput.value = cell.dataset.drawerName || "";
-        colorInput.value = /^#[0-9a-fA-F]{6}$/.test(cell.dataset.drawerColor) ? cell.dataset.drawerColor : "#8A94A6";
+        setDrawerColor(/^#[0-9a-fA-F]{6}$/.test(cell.dataset.drawerColor) ? cell.dataset.drawerColor : "#8A94A6");
         locationGroup.hidden = false;
         if (parentSelect) parentSelect.selectedIndex = 0;
     } else {
@@ -626,7 +625,7 @@ function openDrawerModal(cell) {
         form.action = "/admin/drawers/new";
         title.textContent = modal.dataset.titleCreate;
         nameInput.value = "";
-        colorInput.value = "#8A94A6";
+        setDrawerColor("#8A94A6");
         locationGroup.hidden = true;
     }
 
@@ -647,8 +646,13 @@ document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") closeDrawerModal();
 });
 
+// Drawer colours come from a fixed list of brand tokens (swatches); a drawer
+// saved with an older colour keeps it until another swatch is picked.
 function setDrawerColor(hex) {
     const colorInput = document.getElementById("drawer-form-color");
     if (colorInput) colorInput.value = hex;
+    document.querySelectorAll(".drawer-swatch[data-color]").forEach((b) => {
+        b.setAttribute("aria-pressed", b.dataset.color.toLowerCase() === hex.toLowerCase() ? "true" : "false");
+    });
 }
 
