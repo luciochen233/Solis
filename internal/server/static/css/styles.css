@@ -1,5 +1,5 @@
 /* Solis CSS design system
-   Theme: Lucio (LucioIP v2.1) — graphite at night with one pale beam; paper by day.
+   Theme: Lucio Brand System v2 — graphite at night with one pale beam; paper by day.
    Dark is the home theme; light follows the OS (prefers-color-scheme) or the
    switch in the sidebar (data-theme on <html>). Fonts are served from /static/fonts. */
 
@@ -11,13 +11,16 @@
 @font-face { font-family: "IBM Plex Mono"; src: url(../fonts/IBMPlexMono-Medium.woff2) format("woff2"); font-weight: 500 700; font-display: swap; }
 
 :root {
-    /* LucioIP palette */
+    /* Lucio palette, copied from Lucio Brand System v2 (lucioIP tokens/tokens.json).
+       Solis serves everything itself (CSP 'self', Pi Zero), so the values live here;
+       keep them in step with lucioIP's generated tokens/tokens.css. */
     --lucio-graphite: #111114;
     --lucio-graphite-2: #1A1A1F;
     --lucio-graphite-3: #26262D;
     --lucio-paper: #F3F1EC;
     --lucio-paper-2: #E9E6DF;
     --lucio-paper-3: #D9D6CD;
+    --lucio-paper-raised: #FBFAF6;
     --lucio-beam: #FFF3CF;
     --lucio-beam-deep: #5E5238;
     --lucio-beam-glow: #FFFBF0;
@@ -33,17 +36,23 @@
     --lucio-moss: #2E6B5A;
     --lucio-moss-light: #7DB8A4;
 
-    --font-display: "Bricolage Grotesque", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-    --font-sans: "IBM Plex Sans", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    --font-display: "Bricolage Grotesque", "Noto Serif SC", "Songti SC", "SimSun", system-ui, sans-serif;
+    --font-sans: "IBM Plex Sans", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
     --font-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
 
     --radius-sm: 4px;
     --radius-md: 8px;
     --radius-lg: 16px;
 
+    /* Motion: motion-fast 120ms / motion-base 240ms, ease-standard; named properties only */
     --ease: cubic-bezier(0.2, 0, 0, 1);
+    --transition-fast: color 120ms var(--ease), background-color 120ms var(--ease), border-color 120ms var(--ease), box-shadow 120ms var(--ease);
 
-    /* Dark: the home theme */
+    /* Dark: the home theme. The --color-* names map onto the brand's semantic tokens:
+       bg-base = semantic-bg, bg-surface = semantic-bg-raised, bg-hover = semantic-hover-wash,
+       text-muted = semantic-fg-muted (there is no fainter text colour), brand-primary = semantic-link,
+       brand-light = semantic-accent-wash, brand-accent = semantic-accent-fg,
+       border-warm = semantic-border-hover, overlay = semantic-scrim. */
     --color-bg-base: var(--lucio-graphite);
     --color-bg-surface: var(--lucio-graphite-2);
     --color-bg-warm: var(--lucio-graphite-3);
@@ -51,7 +60,6 @@
 
     --color-text-main: var(--lucio-paper);
     --color-text-muted: var(--lucio-ash-light);
-    --color-text-light: #7C808A;
 
     --color-brand-primary: var(--lucio-beam);       /* links, active marks, accents */
     --color-brand-hover: var(--lucio-beam-glow);
@@ -59,8 +67,10 @@
     --color-brand-accent: var(--lucio-beam);
     --color-eyebrow: var(--lucio-ash-light);
 
-    --color-border: var(--lucio-graphite-3);
+    --color-border: var(--lucio-graphite-3);         /* decorative: rules, card edges */
+    --color-border-strong: var(--lucio-steel);       /* meaningful: inputs, selects, checkboxes */
     --color-border-warm: rgba(255, 243, 207, 0.30);
+    --color-selection: rgba(255, 243, 207, 0.24);
 
     --btn-primary-bg: var(--lucio-beam);
     --btn-primary-fg: var(--lucio-graphite);
@@ -68,27 +78,20 @@
 
     --color-success: var(--lucio-moss-light);
     --color-success-bg: rgba(125, 184, 164, 0.14);
+    --color-success-border: rgba(125, 184, 164, 0.40);
     --color-info: var(--lucio-info-light);
     --color-info-bg: rgba(143, 176, 240, 0.14);
+    --color-info-border: rgba(143, 176, 240, 0.40);
     --color-danger: var(--lucio-cinnabar-light);
     --color-danger-bg: rgba(240, 138, 119, 0.12);
     --color-danger-border: rgba(240, 138, 119, 0.40);
     --color-warning: var(--lucio-beam);
     --color-warning-bg: rgba(255, 243, 207, 0.10);
     --color-warning-border: rgba(255, 243, 207, 0.30);
+    --color-neutral-bg: rgba(166, 169, 179, 0.12);
+    --color-neutral-border: rgba(166, 169, 179, 0.40);
 
-    --color-status-in-use: var(--color-success-bg);
-    --color-status-in-use-txt: var(--color-success);
-    --color-status-storage: var(--color-info-bg);
-    --color-status-storage-txt: var(--color-info);
-    --color-status-borrowed: var(--color-warning-bg);
-    --color-status-borrowed-txt: var(--color-warning);
-    --color-status-lost: var(--color-danger-bg);
-    --color-status-lost-txt: var(--color-danger);
-    --color-status-disposed: rgba(166, 169, 179, 0.12);
-    --color-status-disposed-txt: var(--lucio-ash-light);
-
-    --color-overlay: rgba(0, 0, 0, 0.6);
+    --color-overlay: rgba(17, 17, 20, 0.64);
     --logo-ray: var(--lucio-beam);
     --shaft: rgba(255, 243, 207, 0.20);
 
@@ -96,94 +99,102 @@
     --shadow-sm: none;
     --shadow-md: none;
     --shadow-lg: 0 0 0 1px rgba(255, 243, 207, 0.30), 0 8px 32px -8px rgba(255, 243, 207, 0.35);
-    --shadow-pop: 0 16px 40px -12px rgba(0, 0, 0, 0.7);
+    --shadow-pop: 0 0 0 1px var(--lucio-graphite-3);
     --focus-ring: 0 0 0 3px rgba(255, 243, 207, 0.18);
 
     color-scheme: dark;
 }
 
-/* Light: the daytime version. Kept in three places on purpose (OS preference,
-   explicit switch, print) so no browser feature newer than custom properties is needed. */
+/* Light: the daytime version. Kept in two places on purpose (OS preference and the
+   explicit switch) so no browser feature newer than custom properties is needed.
+   On light, cards sit on paper-raised with shadow-lift (--shadow-md) and hover with
+   shadow-lift-hover (--shadow-lg). */
 @media (prefers-color-scheme: light) {
     :root:not([data-theme="dark"]) {
         --color-bg-base: var(--lucio-paper);
-        --color-bg-surface: #FBFAF6;
+        --color-bg-surface: var(--lucio-paper-raised);
         --color-bg-warm: var(--lucio-paper-2);
         --color-bg-hover: rgba(94, 82, 56, 0.05);
         --color-text-main: var(--lucio-graphite);
         --color-text-muted: var(--lucio-ash);
-        --color-text-light: #8B8E98;
         --color-brand-primary: var(--lucio-steel-deep);
         --color-brand-hover: var(--lucio-graphite);
         --color-brand-light: rgba(94, 82, 56, 0.09);
         --color-brand-accent: var(--lucio-beam-deep);
         --color-eyebrow: var(--lucio-beam-deep);
         --color-border: var(--lucio-paper-3);
+        --color-border-strong: var(--lucio-ash);
         --color-border-warm: rgba(94, 82, 56, 0.40);
+        --color-selection: rgba(94, 82, 56, 0.20);
         --btn-primary-bg: var(--lucio-graphite);
         --btn-primary-fg: var(--lucio-paper);
         --btn-primary-bg-hover: var(--lucio-graphite-3);
         --color-success: var(--lucio-moss);
         --color-success-bg: rgba(46, 107, 90, 0.12);
+        --color-success-border: rgba(46, 107, 90, 0.35);
         --color-info: var(--lucio-info);
         --color-info-bg: rgba(42, 88, 184, 0.10);
+        --color-info-border: rgba(42, 88, 184, 0.35);
         --color-danger: var(--lucio-cinnabar);
         --color-danger-bg: rgba(195, 54, 31, 0.09);
         --color-danger-border: rgba(195, 54, 31, 0.35);
         --color-warning: var(--lucio-beam-deep);
         --color-warning-bg: rgba(94, 82, 56, 0.10);
-        --color-warning-border: rgba(94, 82, 56, 0.30);
-        --color-status-disposed: rgba(102, 106, 116, 0.12);
-        --color-status-disposed-txt: var(--lucio-ash-dark);
-        --color-overlay: rgba(17, 17, 20, 0.45);
+        --color-warning-border: rgba(94, 82, 56, 0.35);
+        --color-neutral-bg: rgba(67, 70, 79, 0.10);
+        --color-neutral-border: rgba(67, 70, 79, 0.35);
+        --color-overlay: rgba(17, 17, 20, 0.40);
         --logo-ray: currentColor;
         --shaft: transparent;
         --shadow-sm: none;
-        --shadow-md: 0 1px 2px rgba(17, 17, 20, 0.05);
-        --shadow-lg: 0 1px 2px rgba(17, 17, 20, 0.08), 0 8px 24px -12px rgba(17, 17, 20, 0.25);
-        --shadow-pop: 0 16px 40px -16px rgba(17, 17, 20, 0.35);
-        --focus-ring: 0 0 0 3px rgba(63, 75, 96, 0.18);
+        --shadow-md: 0 1px 2px rgba(17, 17, 20, 0.08), 0 8px 24px -12px rgba(17, 17, 20, 0.25);
+        --shadow-lg: 0 2px 4px rgba(17, 17, 20, 0.08), 0 16px 32px -12px rgba(17, 17, 20, 0.32);
+        --shadow-pop: 0 16px 40px -16px rgba(17, 17, 20, 0.35), 0 1px 2px rgba(17, 17, 20, 0.08);
+        --focus-ring: 0 0 0 3px rgba(94, 82, 56, 0.18);
         color-scheme: light;
     }
 }
 :root[data-theme="light"] {
     --color-bg-base: var(--lucio-paper);
-    --color-bg-surface: #FBFAF6;
+    --color-bg-surface: var(--lucio-paper-raised);
     --color-bg-warm: var(--lucio-paper-2);
     --color-bg-hover: rgba(94, 82, 56, 0.05);
     --color-text-main: var(--lucio-graphite);
     --color-text-muted: var(--lucio-ash);
-    --color-text-light: #8B8E98;
     --color-brand-primary: var(--lucio-steel-deep);
     --color-brand-hover: var(--lucio-graphite);
     --color-brand-light: rgba(94, 82, 56, 0.09);
     --color-brand-accent: var(--lucio-beam-deep);
     --color-eyebrow: var(--lucio-beam-deep);
     --color-border: var(--lucio-paper-3);
+    --color-border-strong: var(--lucio-ash);
     --color-border-warm: rgba(94, 82, 56, 0.40);
+    --color-selection: rgba(94, 82, 56, 0.20);
     --btn-primary-bg: var(--lucio-graphite);
     --btn-primary-fg: var(--lucio-paper);
     --btn-primary-bg-hover: var(--lucio-graphite-3);
     --color-success: var(--lucio-moss);
     --color-success-bg: rgba(46, 107, 90, 0.12);
+    --color-success-border: rgba(46, 107, 90, 0.35);
     --color-info: var(--lucio-info);
     --color-info-bg: rgba(42, 88, 184, 0.10);
+    --color-info-border: rgba(42, 88, 184, 0.35);
     --color-danger: var(--lucio-cinnabar);
     --color-danger-bg: rgba(195, 54, 31, 0.09);
     --color-danger-border: rgba(195, 54, 31, 0.35);
     --color-warning: var(--lucio-beam-deep);
     --color-warning-bg: rgba(94, 82, 56, 0.10);
-    --color-warning-border: rgba(94, 82, 56, 0.30);
-    --color-status-disposed: rgba(102, 106, 116, 0.12);
-    --color-status-disposed-txt: var(--lucio-ash-dark);
-    --color-overlay: rgba(17, 17, 20, 0.45);
+    --color-warning-border: rgba(94, 82, 56, 0.35);
+    --color-neutral-bg: rgba(67, 70, 79, 0.10);
+    --color-neutral-border: rgba(67, 70, 79, 0.35);
+    --color-overlay: rgba(17, 17, 20, 0.40);
     --logo-ray: currentColor;
     --shaft: transparent;
     --shadow-sm: none;
-    --shadow-md: 0 1px 2px rgba(17, 17, 20, 0.05);
-    --shadow-lg: 0 1px 2px rgba(17, 17, 20, 0.08), 0 8px 24px -12px rgba(17, 17, 20, 0.25);
-    --shadow-pop: 0 16px 40px -16px rgba(17, 17, 20, 0.35);
-    --focus-ring: 0 0 0 3px rgba(63, 75, 96, 0.18);
+    --shadow-md: 0 1px 2px rgba(17, 17, 20, 0.08), 0 8px 24px -12px rgba(17, 17, 20, 0.25);
+    --shadow-lg: 0 2px 4px rgba(17, 17, 20, 0.08), 0 16px 32px -12px rgba(17, 17, 20, 0.32);
+    --shadow-pop: 0 16px 40px -16px rgba(17, 17, 20, 0.35), 0 1px 2px rgba(17, 17, 20, 0.08);
+    --focus-ring: 0 0 0 3px rgba(94, 82, 56, 0.18);
     color-scheme: light;
 }
 @media print {
@@ -193,7 +204,6 @@
         --color-bg-warm: #fff;
         --color-text-main: #000;
         --color-text-muted: #333;
-        --color-text-light: #555;
         --color-brand-primary: #000;
         --color-border: #999;
         --shaft: transparent;
@@ -233,7 +243,7 @@ body::before {
     -webkit-mask-image: radial-gradient(1340px circle at 100% 0%, #000 8%, transparent 84%);
     mask-image: radial-gradient(1340px circle at 100% 0%, #000 8%, transparent 84%);
     opacity: 0;
-    animation: lightOn 900ms cubic-bezier(0.16, 1, 0.3, 1) 150ms forwards;
+    animation: lightOn 900ms cubic-bezier(0.16, 1, 0.3, 1) 150ms forwards; /* motion-glow + ease-glow */
 }
 @keyframes lightOn { to { opacity: 1; } }
 
@@ -242,7 +252,7 @@ h1, h2, .brand-name, .folder-title, .section-title, .notfound-code, .notfound-he
 }
 
 a { color: var(--color-brand-primary); }
-::selection { background: var(--lucio-beam); color: var(--lucio-graphite); }
+::selection { background: var(--color-selection); color: var(--color-text-main); }
 :focus-visible { outline: 2px solid var(--color-brand-accent); outline-offset: 2px; }
 code, pre, .mono { font-family: var(--font-mono); }
 input, button, select, textarea { font-family: inherit; }
@@ -317,7 +327,7 @@ body {
     text-decoration: none;
     font-weight: 500;
     border-radius: var(--radius-sm);
-    transition: all 0.2s ease;
+    transition: var(--transition-fast);
 }
 
 .nav-link:hover {
@@ -335,11 +345,6 @@ body {
 .nav-link svg {
     width: 20px;
     height: 20px;
-    transition: transform 0.2s ease;
-}
-
-.nav-link:hover svg {
-    transform: translateX(2px);
 }
 
 .sidebar-footer {
@@ -389,7 +394,7 @@ body {
     border-radius: var(--radius-sm);
     border: 1px solid transparent;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: var(--transition-fast);
     text-decoration: none;
 }
 
@@ -412,7 +417,7 @@ body {
 
 .btn-secondary:hover {
     background-color: var(--color-bg-base);
-    border-color: var(--color-text-light);
+    border-color: var(--color-border-strong);
 }
 
 .btn-danger {
@@ -433,7 +438,7 @@ body {
     box-shadow: var(--shadow-md);
     padding: 1.75rem;
     margin-bottom: 2rem;
-    transition: box-shadow 0.3s ease, border-color 0.3s ease;
+    transition: box-shadow 120ms var(--ease), border-color 120ms var(--ease);
     min-width: 0;
 }
 
@@ -471,7 +476,7 @@ body {
     left: 0.75rem;
     top: 50%;
     transform: translateY(-50%);
-    color: var(--color-text-light);
+    color: var(--color-text-muted);
     width: 18px;
     height: 18px;
 }
@@ -481,16 +486,27 @@ body {
     padding: 0.625rem 1rem;
     font-size: 0.95rem;
     border-radius: var(--radius-sm);
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--color-border-strong);
     background-color: var(--color-bg-surface);
     color: var(--color-text-main);
-    transition: all 0.2s ease;
+    transition: var(--transition-fast);
 }
 
 .form-control:focus {
-    outline: none;
+    outline: 2px solid var(--color-brand-accent);
+    outline-offset: 2px;
     border-color: var(--color-brand-accent);
     box-shadow: var(--focus-ring);
+}
+
+.form-control::placeholder {
+    color: var(--color-text-muted);
+    opacity: 1;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+    accent-color: var(--btn-primary-bg);
 }
 
 .search-input-wrapper .form-control {
@@ -547,19 +563,19 @@ body {
     white-space: nowrap;
 }
 
-.status-pill.in-use { background-color: var(--color-status-in-use); color: var(--color-status-in-use-txt); }
-.status-pill.in-storage { background-color: var(--color-status-storage); color: var(--color-status-storage-txt); }
-.status-pill.borrowed { background-color: var(--color-status-borrowed); color: var(--color-status-borrowed-txt); }
-.status-pill.lost { background-color: var(--color-status-lost); color: var(--color-status-lost-txt); }
-.status-pill.disposed { background-color: var(--color-status-disposed); color: var(--color-status-disposed-txt); }
+.status-pill.in-use { background-color: var(--color-success-bg); box-shadow: inset 0 0 0 1px var(--color-success-border); color: var(--color-text-main); }
+.status-pill.in-storage { background-color: var(--color-info-bg); box-shadow: inset 0 0 0 1px var(--color-info-border); color: var(--color-text-main); }
+.status-pill.borrowed { background-color: var(--color-warning-bg); box-shadow: inset 0 0 0 1px var(--color-warning-border); color: var(--color-text-main); }
+.status-pill.lost { background-color: var(--color-danger-bg); box-shadow: inset 0 0 0 1px var(--color-danger-border); color: var(--color-text-main); }
+.status-pill.disposed { background-color: var(--color-neutral-bg); box-shadow: inset 0 0 0 1px var(--color-neutral-border); color: var(--color-text-main); }
 
 .tag-pill {
     display: inline-flex;
     padding: 0.15rem 0.5rem;
     font-size: 0.75rem;
     font-weight: 600;
-    border-radius: 4px;
-    border: 1px solid rgba(0, 0, 0, 0.05);
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
 }
 
 .tag-list {
@@ -617,7 +633,7 @@ body {
 }
 
 .visual-placeholder {
-    color: var(--color-text-light);
+    color: var(--color-text-muted);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -673,7 +689,7 @@ body {
     border-bottom: 1px solid var(--color-border);
     box-shadow: var(--shadow-pop);
     border-radius: var(--radius-sm);
-    animation: slideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    animation: slideIn 240ms var(--ease);
     min-width: 300px;
     max-width: 450px;
 }
@@ -690,7 +706,7 @@ body {
 .toast-close {
     background: none;
     border: none;
-    color: var(--color-text-light);
+    color: var(--color-text-muted);
     cursor: pointer;
 }
 
@@ -720,7 +736,7 @@ body {
     padding: 2.5rem;
     background-color: var(--color-bg-surface);
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-md);
     box-shadow: var(--shadow-md);
 }
 
@@ -833,7 +849,7 @@ body {
     display: none;
     flex-direction: column;
     padding: 0.35rem 0;
-    animation: dropdownFadeIn 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+    animation: dropdownFadeIn 120ms var(--ease);
 }
 
 @keyframes dropdownFadeIn {
@@ -860,7 +876,7 @@ body {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    transition: background-color 0.15s ease, color 0.15s ease;
+    transition: background-color 120ms var(--ease), color 120ms var(--ease);
     text-decoration: none;
     font-family: var(--font-sans);
 }
@@ -895,7 +911,7 @@ tr.lifecycle-removed {
 
 tr.lifecycle-removed td:not(.actions-cell) {
     text-decoration: line-through;
-    color: var(--color-text-light);
+    color: var(--color-text-muted);
 }
 
 /* Visual States for Archived Elements */
@@ -916,7 +932,7 @@ tr:last-child .actions-dropdown-menu {
     margin-top: 0;
     margin-bottom: 0.35rem;
     box-shadow: var(--shadow-pop);
-    animation: dropdownFadeInUp 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+    animation: dropdownFadeInUp 120ms var(--ease);
 }
 
 @keyframes dropdownFadeInUp {
@@ -991,7 +1007,7 @@ tr:last-child .actions-dropdown-menu {
     font-size: 0.9rem;
     padding: 0.25rem 0.5rem;
     border-radius: var(--radius-sm);
-    transition: all 0.2s ease;
+    transition: var(--transition-fast);
     border: 1px solid transparent;
 }
 
@@ -1008,7 +1024,7 @@ tr:last-child .actions-dropdown-menu {
 }
 
 .breadcrumb-separator {
-    color: var(--color-text-light);
+    color: var(--color-text-muted);
     font-weight: 500;
     font-size: 0.9rem;
 }
@@ -1034,11 +1050,11 @@ tr:last-child .actions-dropdown-menu {
     transform: scale(0.96);
     box-shadow: var(--shadow-pop) !important;
     border: 2px dashed var(--color-brand-primary) !important;
-    transition: transform 0.15s ease, opacity 0.15s ease;
+    transition: transform 120ms var(--ease), opacity 120ms var(--ease);
 }
 
 .dropzone {
-    transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: var(--transition-fast);
 }
 
 .dropzone.drop-active {
@@ -1047,14 +1063,6 @@ tr:last-child .actions-dropdown-menu {
     box-shadow: 0 0 0 3px var(--color-border-warm), var(--shadow-lg) !important;
     outline: 2px dashed var(--color-brand-primary) !important;
     outline-offset: -2px !important;
-    transform: translateY(-2px);
-    animation: dropPulse 1.5s infinite ease-in-out;
-}
-
-@keyframes dropPulse {
-    0% { transform: translateY(-2px); box-shadow: 0 0 0 3px var(--color-border-warm), var(--shadow-lg); }
-    50% { transform: translateY(-2px); box-shadow: 0 0 0 6px var(--color-brand-accent), var(--shadow-lg); }
-    100% { transform: translateY(-2px); box-shadow: 0 0 0 3px var(--color-border-warm), var(--shadow-lg); }
 }
 
 /* Move Up Drop Zone card */
@@ -1074,13 +1082,6 @@ tr:last-child .actions-dropdown-menu {
     box-shadow: var(--shadow-sm);
 }
 
-.move-up-zone svg {
-    transition: transform 0.2s ease;
-}
-
-.move-up-zone:hover svg {
-    transform: translateY(-3px);
-}
 
 /* Sub-folder list grid styling */
 .directory-section {
@@ -1112,13 +1113,12 @@ tr:last-child .actions-dropdown-menu {
     align-items: center;
     position: relative;
     box-shadow: var(--shadow-sm);
-    transition: all 0.25s ease;
+    transition: var(--transition-fast);
 }
 
 .folder-card:hover {
     box-shadow: var(--shadow-md);
     border-color: var(--color-border-warm);
-    transform: translateY(-2px);
 }
 
 .folder-card-main {
@@ -1158,7 +1158,7 @@ tr:last-child .actions-dropdown-menu {
     color: var(--color-text-main);
     text-decoration: none;
     font-size: 1.05rem;
-    transition: color 0.2s ease;
+    transition: color 120ms var(--ease);
     overflow-wrap: anywhere;
 }
 
@@ -1168,21 +1168,21 @@ tr:last-child .actions-dropdown-menu {
 
 .folder-badge {
     font-size: 0.75rem;
-    color: var(--color-text-light);
+    color: var(--color-text-muted);
     font-weight: 500;
 }
 
 .btn-icon {
     background: none;
     border: none;
-    color: var(--color-text-light);
+    color: var(--color-text-muted);
     cursor: pointer;
     padding: 0.35rem;
     border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: all 0.2s ease;
+    transition: var(--transition-fast);
 }
 
 .btn-icon:hover {
@@ -1216,14 +1216,13 @@ tr:last-child .actions-dropdown-menu {
     display: flex;
     flex-direction: column;
     box-shadow: var(--shadow-sm);
-    transition: all 0.25s ease;
+    transition: var(--transition-fast);
     position: relative;
 }
 
 .item-card:hover {
     box-shadow: var(--shadow-lg);
     border-color: var(--color-border-warm);
-    transform: translateY(-3px);
 }
 
 .item-card-image {
@@ -1241,15 +1240,10 @@ tr:last-child .actions-dropdown-menu {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    transition: transform 0.4s ease;
-}
-
-.item-card:hover .item-card-image img {
-    transform: scale(1.05);
 }
 
 .item-image-placeholder {
-    color: var(--color-text-light);
+    color: var(--color-text-muted);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1283,7 +1277,7 @@ tr:last-child .actions-dropdown-menu {
     color: var(--color-text-main);
     text-decoration: none;
     font-size: 1.15rem;
-    transition: color 0.2s ease;
+    transition: color 120ms var(--ease);
     display: -webkit-box;
     -webkit-line-clamp: 1;
     -webkit-box-orient: vertical;
@@ -1403,7 +1397,7 @@ tr:last-child .actions-dropdown-menu {
     .sidebar {
         width: min(260px, 86vw);
         transform: translateX(-100%);
-        transition: transform 0.25s ease;
+        transition: transform 240ms var(--ease);
         box-shadow: var(--shadow-pop);
     }
     .sidebar.open {
@@ -1594,7 +1588,7 @@ tr:last-child .actions-dropdown-menu {
 
     .data-table--responsive td::before {
         content: attr(data-label);
-        color: var(--color-text-light);
+        color: var(--color-text-muted);
         font-size: 0.72rem;
         font-weight: 700;
         letter-spacing: 0.05em;
@@ -1662,7 +1656,7 @@ tr:last-child .actions-dropdown-menu {
     background: linear-gradient(160deg, #2E2E36, #1E1E24);
     border-radius: var(--radius-md);
     border: 1px solid #34343C;
-    box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.45), 0 10px 24px rgba(0, 0, 0, 0.18);
+    box-shadow: inset 0 2px 8px rgba(17, 17, 20, 0.45), 0 10px 24px rgba(17, 17, 20, 0.18);
     perspective: 1100px;
     width: max-content;
     min-width: 100%;
@@ -1682,14 +1676,14 @@ tr:last-child .actions-dropdown-menu {
     inset: 0;
     border-radius: 8px;
     background: radial-gradient(ellipse at 50% 30%, #111114 20%, #050506 100%);
-    box-shadow: inset 0 4px 10px rgba(0, 0, 0, 0.8);
+    box-shadow: inset 0 4px 10px rgba(17, 17, 20, 0.8);
 }
 
 .drawer-tray {
     position: absolute;
     inset: 0;
     transform-style: preserve-3d;
-    transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform 240ms var(--ease);
     cursor: pointer;
     touch-action: pan-y;
 }
@@ -1711,8 +1705,8 @@ tr:last-child .actions-dropdown-menu {
     background: linear-gradient(180deg,
         color-mix(in srgb, var(--drawer-color, #E9E6DF) 88%, white),
         var(--drawer-color, #D9D6CD));
-    border: 1px solid rgba(0, 0, 0, 0.25);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 2px 4px rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(17, 17, 20, 0.25);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 2px 4px rgba(17, 17, 20, 0.35);
     overflow: hidden;
 }
 
@@ -1724,10 +1718,10 @@ tr:last-child .actions-dropdown-menu {
     top: 6%;
     bottom: 6%;
     width: 34px;
-    background: linear-gradient(90deg, rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.2));
+    background: linear-gradient(90deg, rgba(17, 17, 20, 0.45), rgba(17, 17, 20, 0.2));
     transform-origin: left center;
     opacity: 0;
-    transition: opacity 0.25s ease;
+    transition: opacity 240ms var(--ease);
 }
 
 .drawer-tray::before {
@@ -1744,7 +1738,7 @@ tr:last-child .actions-dropdown-menu {
 .drawer-label {
     font-size: 0.72rem;
     font-weight: 700;
-    color: rgba(17, 17, 20, 0.85);
+    color: var(--drawer-ink, var(--lucio-graphite));
     text-align: center;
     line-height: 1.15;
     max-height: 2.3em;
@@ -1759,8 +1753,8 @@ tr:last-child .actions-dropdown-menu {
     height: 7px;
     border-radius: 4px;
     background: linear-gradient(180deg, #F3F1EC, #A6A9B3);
-    border: 1px solid rgba(0, 0, 0, 0.35);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+    border: 1px solid rgba(17, 17, 20, 0.35);
+    box-shadow: 0 1px 2px rgba(17, 17, 20, 0.4);
 }
 
 /* Slide-out animation: hover (desktop) or .open (tap on mobile) */
@@ -1796,13 +1790,12 @@ tr:last-child .actions-dropdown-menu {
     font-size: 1.3rem;
     font-weight: 600;
     color: rgba(255, 255, 255, 0.45);
-    transition: color 0.2s ease, transform 0.2s ease;
+    transition: color 120ms var(--ease);
 }
 
 .drawer-cell.empty:hover .drawer-add-icon,
 .drawer-cell.empty:focus-visible .drawer-add-icon {
     color: rgba(255, 255, 255, 0.85);
-    transform: scale(1.2);
 }
 
 /* Drag & drop swap states */
@@ -1821,7 +1814,7 @@ tr:last-child .actions-dropdown-menu {
     pointer-events: none;
     opacity: 0.85;
     transform: translate(-50%, -50%) scale(1.05) rotate(-2deg);
-    filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.35));
+    filter: drop-shadow(0 10px 18px rgba(17, 17, 20, 0.35));
     border-radius: 8px;
 }
 
@@ -1921,7 +1914,7 @@ tr:last-child .actions-dropdown-menu {
     border-radius: 4px;
     padding: 0;
     flex-shrink: 0;
-    transition: transform 0.18s ease, background-color 0.15s ease;
+    transition: transform 120ms var(--ease), background-color 120ms var(--ease);
 }
 
 .loc-caret:hover {
@@ -2032,7 +2025,7 @@ body.drag-no-select * {
 }
 
 .notfound-countdown {
-    color: var(--color-text-light);
+    color: var(--color-text-muted);
     font-size: 0.85rem;
     margin-top: 1rem;
 }
@@ -2064,13 +2057,17 @@ body.drag-no-select * {
     width: 1.7rem;
     height: 1.7rem;
     border-radius: 50%;
-    border: 2px solid rgba(0, 0, 0, 0.15);
+    border: 1px solid var(--color-border-strong);
     cursor: pointer;
     padding: 0;
 }
 
 .drawer-swatch:hover {
-    transform: scale(1.12);
+    box-shadow: 0 0 0 2px var(--color-border-warm);
+}
+
+.drawer-swatch[aria-pressed="true"] {
+    box-shadow: 0 0 0 2px var(--color-bg-surface), 0 0 0 4px var(--color-brand-accent);
 }
 
 @media (max-width: 768px) {
@@ -2093,7 +2090,8 @@ body.drag-no-select * {
    Lucio theme: pieces that have no counterpart in the old sheet
    ========================================================================== */
 
-/* Tags keep the colour the user picked, so their text is always graphite. */
+/* Tags keep the colour picked from the brand list; the template sets the label ink
+   (graphite or paper, whichever passes 4.5:1) inline, graphite is the fallback. */
 .tag-pill {
     color: var(--lucio-graphite);
     border-color: transparent;
@@ -2111,6 +2109,18 @@ body.drag-no-select * {
 .btn { font-weight: 500; border-radius: var(--radius-md); transition: background-color 120ms var(--ease), border-color 120ms var(--ease), box-shadow 120ms var(--ease), color 120ms var(--ease); }
 .form-label { font-weight: 500; }
 .page-title p, .folder-description { max-width: 68ch; }
+
+/* Release name in the brand label style (mono 11px, uppercase, +0.06em, muted) */
+.release-label {
+    margin-top: 0.75rem;
+    padding: 0 0.25rem;
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+}
 
 .theme-toggle {
     display: flex;
@@ -2183,7 +2193,7 @@ body.drag-no-select * {
     font-size: 1.5rem;
     line-height: 1;
     cursor: pointer;
-    color: var(--color-text-light);
+    color: var(--color-text-muted);
 }
 .label-dialog-close:hover { color: var(--color-text-main); }
 .label-dialog-body {
@@ -2208,7 +2218,7 @@ body.drag-no-select * {
     display: block;
     max-width: 100%;
     image-rendering: pixelated;
-    transition: opacity 0.15s var(--ease);
+    transition: opacity 120ms var(--ease);
 }
 .label-paper.is-stale img { opacity: 0.35; }
 .label-placeholder {
@@ -2259,7 +2269,7 @@ body.drag-no-select * {
 .label-hint {
     margin-top: 0.35rem;
     font-size: 0.8rem;
-    color: var(--color-text-light);
+    color: var(--color-text-muted);
 }
 .label-printer {
     font-size: 0.85rem;
