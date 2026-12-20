@@ -178,13 +178,38 @@ from = ""
 ### Security notes
 
 - **Guest pages (found items).** With `public_items = true`, someone who is not logged in and opens an item URL — typically by scanning the QR label on a lost item — sees a small card: the item's **name**, its optional **public note**, your `[found] contact` line and an **"I found this item"** button. Status, description, photos, serial numbers, prices and everything else stay private. Item slugs are short and derived from the item ID, so these cards can be enumerated; that is why they carry nothing but the name. Set `public_items = false` to require a login instead. `public_locations` does the same for location pages (name and description only) and can be `false` without affecting item pages. Removed items and locations are always hidden from guests.
-- **Found reports.** The card has a message box (for example where the item is, or where to meet), optional phone and email fields, a **Where is the item** button that asks the finder's browser for its location and attaches it, and the main button that sends the report. A report always contains the finder's IP address and the coarse location of that IP (from Cloudflare's `CF-IPCountry` / visitor-location headers when `trust_proxy` is on); the message, contact details and GPS position are included only if the finder provides them, and the page says so. Reports are stored, listed under **Found Reports** in the admin UI (deletable) and emailed to `[found] notify_to` (if `[smtp]` is set) with the finder's email as Reply-To. The endpoint is public, so it is CSRF- and origin-checked, limited to one report per address per minute, validates every field, and paces email without dropping anything: the first report for an item is emailed at once, later ones within the next ten minutes are bundled into one follow-up email (so an item produces at most one email per ten minutes), undelivered reports are retried and survive a restart, and at most 200 notification emails go out per day (reports beyond that still appear under Found Reports).
+- **Found reports.** With [more than one user](#more-than-one-user), each item's card shows its owner's contact and the report goes to its owner. The card has a message box (for example where the item is, or where to meet), optional phone and email fields, a **Where is the item** button that asks the finder's browser for its location and attaches it, and the main button that sends the report. A report always contains the finder's IP address and the coarse location of that IP (from Cloudflare's `CF-IPCountry` / visitor-location headers when `trust_proxy` is on); the message, contact details and GPS position are included only if the finder provides them, and the page says so. Reports are stored, listed under **Found Reports** in the admin UI (deletable) and emailed to `[found] notify_to` (if `[smtp]` is set) with the finder's email as Reply-To. The endpoint is public, so it is CSRF- and origin-checked, limited to one report per address per minute, validates every field, and paces email without dropping anything: the first report for an item is emailed at once, later ones within the next ten minutes are bundled into one follow-up email (so an item produces at most one email per ten minutes), undelivered reports are retried and survive a restart, and at most 200 notification emails go out per day (reports beyond that still appear under Found Reports).
 - **Behind a reverse proxy** set `host = "127.0.0.1"`, `trust_proxy = true` and the right `proxy_hops`. With `trust_proxy = false` behind a proxy every visitor appears as the proxy's address, so the per-IP login/MCP throttles collapse into one bucket that a single client can exhaust for everyone.
 - **CSRF.** State-changing requests need the per-page token *and* must come from this origin (`Sec-Fetch-Site` / `Origin` check), which also stops sibling subdomains. Non-browser clients (curl, MCP) are unaffected.
 - **MCP.** Prefer the API key. Basic auth with the admin password is accepted too, which makes `/mcp` a place where that password can be guessed (failed attempts are throttled per IP and logged) — keep that in mind if the admin UI itself sits behind an extra gate such as Cloudflare Access.
 - **Glimmer short links.** With `[shortlinks] provider = "glimmer"`, an item's QR code encodes a short link created through Glimmer's REST API that redirects to this server's own `/s/<slug>`. Solis uses its own application key there, which can only manage the links Solis created. The link is created the first time a QR code is requested, repointed if this server's address changes, and deleted when the item is permanently deleted. If Glimmer is unreachable the QR code falls back to the built-in link, and labels printed before the switch keep working because `/s/<slug>` never goes away.
 - **Shared hardening code.** `internal/httpguard` is kept byte-identical with the copy in [Glimmer](https://github.com/luciochen233/Glimmer); change it in one repository and copy it to the other.
 - A hardened systemd unit is provided in `deploy/solis.service`.
+
+### More than one user
+
+Several people can share one Solis without seeing each other's things. Each user has her own items, locations (with her own Default Room), tags, short links and found reports; a list, a search, a count or an MCP answer never includes anybody else's, and an id, slug or name of somebody else's row is answered exactly as if it did not exist.
+
+```toml
+[[users]]
+email = "owner@example.com"     # the first entry is the owner
+name = "Owner"
+
+[[users]]
+email = "second@example.com"
+name = "Second"
+found_contact = "If found, text the number on the back"   # optional, else [found] contact
+found_notify_to = "second@example.com"                     # optional, else [found] notify_to
+mcp_api_key = "<32+ random characters>"                    # optional
+```
+
+- **Signing in.** Users are told apart by the email Cloudflare Access verified, so put `/admin` behind Access and set `[admin.cloudflare_access]` (`team_domain`, `aud`). Leave its `emails` out and the users' emails are the allowlist; if you keep a list, every user must be on it too. An email Access lets through that is not a user gets a 403. The admin page shows who is signed in.
+- **The owner** is the first entry. Everything that existed before users is the owner's, and the admin password, `[mcp] api_key` and MCP Basic auth sign in as the owner. Only the owner may change global settings (the short-link length); printers and Glimmer settings are shared.
+- **MCP.** An OAuth client behind `[mcp.cloudflare_access]` works on the signed-in user's things; a user's own `mcp_api_key` works on hers.
+- **Public pages** (`/s/<slug>`, item and location pages) stay public by slug. Somebody else, signed in or not, gets the guest view: the found card, never the record. Found reports go to the item's owner, by her `found_notify_to`.
+- **Slugs are one namespace**, because they are public URLs: two users cannot have the same short-link slug, and a location whose slug is taken gets a numbered one (`default-room-1`).
+- **Users are synced at each start** from the config: added, renamed, never deleted. Removing an entry stops that person signing in and keeps her data. Do not reorder the entries or put somebody else first: Solis refuses to start if the first entry's email is not the owner's.
+- **The first start** after upgrading adds an owner column to every table (all existing rows become the owner's), rebuilds the tags table once so that tag names are unique per user (ids are kept), and creates each user's Default Room and default tag. Back up the database first.
 
 ### MCP Access
 

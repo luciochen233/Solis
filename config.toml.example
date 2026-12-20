@@ -46,6 +46,9 @@ session_hours = 24
 # of these emails, the visitor gets an admin session. The token is verified
 # against the team's keys, so nothing has to trust the reverse proxy. The
 # password login keeps working. Leave out (or leave emails empty) to disable.
+# With [[users]] below, the verified email must also belong to one of them:
+# it signs in as that user, and an email that passes Access but is no user is
+# refused (403). Leave emails out to use the users' emails as the list.
 # [admin.cloudflare_access]
 # team_domain = "yourteam.cloudflareaccess.com"
 # aud = "Application Audience (AUD) tag of the Access application on /admin"
@@ -62,7 +65,9 @@ api_key = ""
 # behind an Access application of its own with "Managed OAuth" turned on, and
 # name it here. A request Access has authenticated for that application and
 # one of these emails is then let in without the API key. The token is
-# verified by this server, so set all three or none.
+# verified by this server, so set all three or none. With [[users]], the
+# email must be a user's and the client works on that user's things; leave
+# emails out to use the users' emails as the list.
 # [mcp.cloudflare_access]
 # team_domain = "myteam.cloudflareaccess.com"
 # aud = "<Application Audience (AUD) tag of the MCP application>"
@@ -70,6 +75,30 @@ api_key = ""
 
 [database]
 path = "./data/solis.db"
+
+# Optional: more than one person. Each user has her own items, locations,
+# tags, short links and found reports; nobody sees anybody else's. Users are
+# matched by the email Cloudflare Access verified, so this needs
+# [admin.cloudflare_access] (and [mcp.cloudflare_access] for OAuth clients).
+#
+# The FIRST entry is the owner: the existing data, the admin password above,
+# [mcp] api_key and Basic auth are the owner's, and only the owner changes
+# global settings (the short-link length). Users are added or updated at each
+# start and never deleted: removing an entry stops that person signing in and
+# keeps her data. Do not reorder or swap the first entry once set.
+#
+# Without any [[users]] Solis has one user, as before.
+#
+# [[users]]
+# email = "owner@example.com"     # the email Access sends for the owner
+# name = "Owner"                  # shown as "Signed in as" in the admin UI
+#
+# [[users]]
+# email = "second@example.com"
+# name = "Second"
+# found_contact = ""              # her own public contact line; falls back to [found] contact
+# found_notify_to = ""            # where her found reports are emailed; falls back to [found] notify_to
+# mcp_api_key = ""                # her own MCP key (32+ characters), optional
 
 [slugs]
 length = 4
@@ -86,6 +115,8 @@ max_size_mb = 50
 contact = ""
 # Where to email found-item reports. Needs the [smtp] section below. Reports
 # are always stored and listed under Found Reports in the admin UI.
+# With [[users]], each user's found_contact / found_notify_to overrides these
+# two for her own items.
 notify_to = ""
 
 [smtp]
