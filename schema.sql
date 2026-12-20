@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS items (
     location_id     INTEGER REFERENCES locations(id) ON DELETE SET NULL,
     purchase_price  REAL,                           -- Double/Real for financial values
     purchase_date   TEXT,                           -- ISO8601 date string (YYYY-MM-DD)
+    birthday        TEXT,                           -- the day the item came into use, YYYY-MM-DD; shown to guests and printed on labels
     warranty_months INTEGER,
     supplier        TEXT NOT NULL DEFAULT '',
     custom_fields   TEXT NOT NULL DEFAULT '{}',     -- JSON text field containing arbitrary key-value custom metadata

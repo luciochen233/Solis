@@ -291,6 +291,9 @@
                                 <span>{{T "folder.qty"}}: <strong>{{.Quantity}}</strong></span>
                                 {{if .ModelNumber}}<span>&bull; {{T "items.model_prefix"}}: <strong>{{.ModelNumber}}</strong></span>{{end}}
                             </p>
+                            {{if .Birthday.Valid}}
+                            <p class="item-card-meta"><span class="birthday-chip"><span class="birthday-chip__label">{{T "items.birthday"}}</span> <time datetime="{{.Birthday.String}}">{{.Birthday.String}}</time></span></p>
+                            {{end}}
                             <div class="item-card-tags">
                                 {{range .Tags}}
                                     <span class="tag-pill" style="background-color: {{.Color}};">{{.Name}}</span>

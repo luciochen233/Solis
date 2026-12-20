@@ -495,5 +495,8 @@
   "labels.job.failed": "未打印：{error}",
   "labels.job.lost": "打印过程中与标签服务失去联系。标签可能已经打印：再次打印前请先看一下纸张。",
   "labels.job.slow": "过了一会儿仍在打印。请看一下打印机；打印会自行继续。",
-  "labels.job.page": "第 {n} 页："
+  "labels.job.page": "第 {n} 页：",
+  "items.birthday": "生日",
+  "items.birthday.missing": "尚未记录",
+  "items.edit.birthday_help": "这件物品到你手上的那一天。访客可以看到，也会印在标签上。"
 }

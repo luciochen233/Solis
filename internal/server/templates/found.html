@@ -9,6 +9,13 @@
             {{T "found.reference"}}: <code style="font-family: var(--font-mono); font-weight: 600;">{{.FoundRef}}</code>
         </p>
 
+        {{if .Item.Birthday.Valid}}
+        <div class="birthday-badge" style="margin-bottom: 1.25rem;">
+            <span class="birthday-badge__label">{{T "items.birthday"}}</span>
+            <time class="birthday-badge__date" datetime="{{.Item.Birthday.String}}">{{.Item.Birthday.String}}</time>
+        </div>
+        {{end}}
+
         {{if .Item.PublicNote}}
         <div style="border-left: 3px solid var(--color-brand-primary); padding: 0.5rem 0.9rem; margin-bottom: 1rem; background: var(--color-bg-base);">
             <div style="font-size: 0.75rem; font-weight: 600; text-transform: uppercase; color: var(--color-text-light);">{{T "found.owner_note"}}</div>

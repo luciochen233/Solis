@@ -616,6 +616,7 @@ func (s *Server) handleItemCreate(w http.ResponseWriter, r *http.Request) {
 		LocationID:     locID,
 		PurchasePrice:  price,
 		PurchaseDate:   date,
+		Birthday:       birthdayFromForm(r),
 		WarrantyMonths: warranty,
 		Supplier:       supplier,
 		CustomFields:   customFieldsJSON,
@@ -760,6 +761,7 @@ func (s *Server) handleItemSave(w http.ResponseWriter, r *http.Request) {
 	item.LocationID = locID
 	item.PurchasePrice = price
 	item.PurchaseDate = date
+	item.Birthday = birthdayFromForm(r)
 	item.WarrantyMonths = warranty
 	item.Supplier = supplier
 	item.CustomFields = customFieldsJSON
@@ -1868,4 +1870,15 @@ func (s *Server) handleLocationMove(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	w.Write([]byte(`{"status":"success","message":"Location moved successfully"}`))
+}
+
+// birthdayFromForm reads the item form's birthday. Anything that is not a
+// real YYYY-MM-DD date is dropped: the value is printed on labels and shown
+// to guests as it is stored.
+func birthdayFromForm(r *http.Request) sql.NullString {
+	value := strings.TrimSpace(r.FormValue("birthday"))
+	if _, err := time.Parse("2006-01-02", value); err != nil {
+		return sql.NullString{}
+	}
+	return sql.NullString{String: value, Valid: true}
 }

@@ -854,6 +854,15 @@ func (s *Server) itemFromArgs(args map[string]any, existing *db.Item) (*db.Item,
 			return nil, nil, fmt.Errorf("purchase_date must be YYYY-MM-DD, for example 2026-03-02")
 		}
 	}
+	item.Birthday, err = nullableStringFromArg(args, "birthday", item.Birthday)
+	if err != nil {
+		return nil, nil, err
+	}
+	if _, sent := args["birthday"]; sent && item.Birthday.Valid {
+		if _, err := time.Parse("2006-01-02", item.Birthday.String); err != nil {
+			return nil, nil, fmt.Errorf("birthday must be YYYY-MM-DD, for example 2026-03-02")
+		}
+	}
 	item.WarrantyMonths, err = nullableInt64FromArg(args, "warranty_months", item.WarrantyMonths)
 	if err != nil {
 		return nil, nil, err
@@ -1130,6 +1139,7 @@ type mcpItemSummary struct {
 	LocationID     *int64   `json:"location_id,omitempty"`
 	Tags           []string `json:"tags,omitempty"`
 	ModelNumber    string   `json:"model_number,omitempty"`
+	Birthday       string   `json:"birthday,omitempty"`
 	LifecycleState string   `json:"lifecycle_state,omitempty"` // only when not active
 }
 
@@ -1146,6 +1156,7 @@ type mcpItem struct {
 	LocationName   string          `json:"location_name,omitempty"`
 	PurchasePrice  *float64        `json:"purchase_price,omitempty"`
 	PurchaseDate   string          `json:"purchase_date,omitempty"`
+	Birthday       string          `json:"birthday,omitempty"`
 	WarrantyMonths *int64          `json:"warranty_months,omitempty"`
 	Supplier       string          `json:"supplier,omitempty"`
 	CustomFields   json.RawMessage `json:"custom_fields,omitempty"`
@@ -1192,6 +1203,7 @@ func toMCPItemSummary(item db.Item, idx *mcpLocIndex) mcpItemSummary {
 		Quantity:       item.Quantity,
 		Status:         item.Status,
 		ModelNumber:    item.ModelNumber,
+		Birthday:       item.Birthday.String,
 		LifecycleState: hideActive(item.LifecycleState),
 	}
 	if item.LocationID.Valid {
@@ -1238,6 +1250,9 @@ func (s *Server) toMCPItem(item db.Item, idx *mcpLocIndex) mcpItem {
 	}
 	if item.PurchaseDate.Valid {
 		response.PurchaseDate = item.PurchaseDate.String
+	}
+	if item.Birthday.Valid {
+		response.Birthday = item.Birthday.String
 	}
 	if item.WarrantyMonths.Valid {
 		response.WarrantyMonths = &item.WarrantyMonths.Int64

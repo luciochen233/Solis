@@ -90,6 +90,9 @@ type labelSent struct {
 	Name   string `json:"name"`
 	QR     string `json:"qr,omitempty"`
 	Note   string `json:"note,omitempty"`
+	// Birthday is the item's birthday, YYYY-MM-DD. It is reported whether or
+	// not the service has a "birthday" field to print it in.
+	Birthday string `json:"birthday,omitempty"`
 	// LongLink is set when the QR link is Solis's own /s/ address although
 	// Glimmer short links are configured (Glimmer was unreachable). It works,
 	// but the longer text makes a denser code.
@@ -143,6 +146,12 @@ func (s *Server) newLabelOrder(ctx context.Context, target *labelTarget, items [
 		// looks like. Over-long text is left for the service to cut, so its
 		// "truncated" warning comes back and is shown.
 		entry := labelprint.Entry{}
+		if it.Item.Birthday.Valid {
+			sent.Birthday = it.Item.Birthday.String
+			if _, wanted := described.Field("birthday"); wanted {
+				entry["birthday"] = sent.Birthday
+			}
+		}
 		for field, value := range map[string]*string{"name": &sent.Name, "qr": &sent.QR, "note": &sent.Note} {
 			if _, wanted := described.Field(field); !wanted {
 				*value = ""

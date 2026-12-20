@@ -495,5 +495,8 @@
   "labels.job.failed": "Not printed: {error}",
   "labels.job.lost": "Lost contact with the label service while it was printing. The label may have printed: look at the paper before printing again.",
   "labels.job.slow": "Still printing after a while. Look at the printer; the print carries on by itself.",
-  "labels.job.page": "Page {n}: "
+  "labels.job.page": "Page {n}: ",
+  "items.birthday": "Birthday",
+  "items.birthday.missing": "Not logged yet",
+  "items.edit.birthday_help": "The day this item came into your hands. Shown to guests and printed on its label."
 }

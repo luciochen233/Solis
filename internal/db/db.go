@@ -84,6 +84,10 @@ func migrate(conn *sql.DB) error {
 	if err := ensureColumn(conn, "items", "public_note", "TEXT NOT NULL DEFAULT ''"); err != nil {
 		return err
 	}
+	// Items gained a birthday (nullable, like purchase_date)
+	if err := ensureColumn(conn, "items", "birthday", "TEXT"); err != nil {
+		return err
+	}
 	// Found reports gained a message and an email address
 	for _, col := range []string{"email", "message"} {
 		if err := ensureColumn(conn, "found_reports", col, "TEXT NOT NULL DEFAULT ''"); err != nil {

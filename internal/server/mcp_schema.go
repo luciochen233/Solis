@@ -65,6 +65,7 @@ func mcpTools() []map[string]any {
 			"serial_number":   mcpProp("string", "Serial number."),
 			"purchase_price":  mcpProp([]string{"number", "null"}, "Price paid, as a number."),
 			"purchase_date":   mcpProp([]string{"string", "null"}, "YYYY-MM-DD."),
+			"birthday":        mcpProp([]string{"string", "null"}, "The item's birthday: the day it came into the owner's hands (delivered or first used), YYYY-MM-DD. Public: shown to guests and printed on its label. Log it whenever it is known; when adding something that is new today, use today's date."),
 			"warranty_months": mcpProp(nullableInt, "Warranty length in months."),
 			"supplier":        mcpProp("string", "Where it was bought."),
 			"custom_fields":   mcpProp([]string{"object", "null"}, `Any extra facts as a flat object, e.g. {"Colour": "black", "Wattage": "65"}.`),
@@ -127,7 +128,7 @@ func mcpTools() []map[string]any {
 			false, false, []string{"name"}, itemProps(true)),
 
 		mcpTool("update_item", "Change an item",
-			`Change one item by id and return the full record. Only the fields you send change; send null to clear location, purchase_price, purchase_date, warranty_months or custom_fields. Example: {"id": 12, "status": "Borrowed", "add_tags": ["Lent out"]}.`,
+			`Change one item by id and return the full record. Only the fields you send change; send null to clear location, purchase_price, purchase_date, birthday, warranty_months or custom_fields. Example: {"id": 12, "status": "Borrowed", "add_tags": ["Lent out"]}.`,
 			false, false, []string{"id"}, itemProps(false)),
 
 		mcpTool("move_items", "Move items",
@@ -207,7 +208,7 @@ func mcpTools() []map[string]any {
 
 		// Not read-only: the first label for an item may create its short link.
 		openWorld(mcpTool("preview_item_label", "Preview an item's label",
-			`Show the label that print_item_label would print, without printing: returns what would be sent (name, QR link, note), any warnings from the label service (e.g. text cut to fit) and each page as an image. Give one item by id, slug or name, or several with ids. Example: {"name": "torque wrench"}.`,
+			`Show the label that print_item_label would print, without printing: returns what would be sent (name, QR link, note, the item's birthday if it has one), any warnings from the label service (e.g. text cut to fit) and each page as an image. Give one item by id, slug or name, or several with ids. Example: {"name": "torque wrench"}.`,
 			false, false, nil, labelProps())),
 
 		openWorld(mcpTool("print_item_label", "Print an item's label",

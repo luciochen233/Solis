@@ -188,3 +188,48 @@ func TestMCPPrintItemLabel(t *testing.T) {
 	srv.labels[0].client, _ = labelprint.New("http://127.0.0.1:1", "solis", labelTestKey)
 	mustFail(t, srv, "print_item_label", map[string]any{"name": "wrench"}, "cannot be reached")
 }
+
+// An item's birthday is stored, validated, reported with its label, and sent
+// to the label service only when the service has a field for it.
+func TestMCPBirthdayOnItemsAndLabels(t *testing.T) {
+	srv, service := labelTestServer(t, nil)
+
+	created := mustCall(t, srv, "create_item", map[string]any{"name": "Field recorder", "birthday": "2026-12-19"})
+	if created["birthday"] != "2026-12-19" {
+		t.Fatalf("create_item: %v", created)
+	}
+	id := created["id"]
+	mustFail(t, srv, "update_item", map[string]any{"id": id, "birthday": "19/12/2026"}, "YYYY-MM-DD")
+	if got := mustCall(t, srv, "get_item", map[string]any{"id": id}); got["birthday"] != "2026-12-19" {
+		t.Errorf("a refused update changed the birthday: %v", got)
+	}
+	listed := mustCall(t, srv, "list_items", map[string]any{"query": "recorder"})
+	if summary := listed["items"].([]any)[0].(map[string]any); summary["birthday"] != "2026-12-19" {
+		t.Errorf("list_items summary: %v", summary)
+	}
+
+	// The stock service has no birthday field: reported, not sent.
+	result := mustCall(t, srv, "preview_item_label", map[string]any{"id": id})
+	if label := result["labels"].([]any)[0].(map[string]any); label["birthday"] != "2026-12-19" {
+		t.Errorf("preview does not report the birthday: %v", label)
+	}
+	if entries := lastEntries(t, service); entries[0]["birthday"] != "" {
+		t.Errorf("birthday sent to a service that did not ask for it: %v", entries[0])
+	}
+
+	service.SetFields([]labelprint.Field{
+		{Name: "name", Label: "Name", Kind: "text", Required: true, MaxChars: 40},
+		{Name: "qr", Label: "QR", Kind: "qr"},
+		{Name: "birthday", Label: "Birthday", Kind: "text", MaxChars: 10},
+	})
+	srv.labels[0].client.Forget()
+	mustCall(t, srv, "preview_item_label", map[string]any{"id": id})
+	if entries := lastEntries(t, service); entries[0]["birthday"] != "2026-12-19" {
+		t.Errorf("birthday not sent to a service that asks for it: %v", entries[0])
+	}
+
+	cleared := mustCall(t, srv, "update_item", map[string]any{"id": id, "birthday": nil})
+	if _, has := cleared["birthday"]; has {
+		t.Errorf("null did not clear the birthday: %v", cleared)
+	}
+}

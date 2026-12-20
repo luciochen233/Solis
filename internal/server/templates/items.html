@@ -32,6 +32,12 @@
                     </div>
                 </div>
 
+                <div class="form-group birthday-field">
+                    <label for="birthday" class="form-label">{{T "items.birthday"}}</label>
+                    <input type="date" id="birthday" name="birthday" class="form-control" value="{{if .EditingItem}}{{if .EditingItem.Birthday.Valid}}{{.EditingItem.Birthday.String}}{{end}}{{end}}">
+                    <small style="color: var(--color-text-light);">{{T "items.edit.birthday_help"}}</small>
+                </div>
+
                 <div class="form-group">
                     <label for="description" class="form-label">{{T "items.edit.description"}}</label>
                     <textarea id="description" name="description" class="form-control" rows="3" placeholder="e.g. Brushless motor hammer drill, includes two 18V Li-ion batteries">{{.EditingItem.Description}}</textarea>
@@ -740,6 +746,17 @@
         <div class="page-title">
             <span style="color: var(--color-text-light); font-size: 0.85rem; font-weight: 600; text-transform: uppercase;">{{T "items.detail.title"}}</span>
             <h1 style="margin-top: 0.15rem;">{{.Item.Name}}</h1>
+            {{if .Item.Birthday.Valid}}
+            <div class="birthday-badge">
+                <span class="birthday-badge__label">{{T "items.birthday"}}</span>
+                <time class="birthday-badge__date" datetime="{{.Item.Birthday.String}}">{{.Item.Birthday.String}}</time>
+            </div>
+            {{else if .IsAuthenticated}}
+            <a class="birthday-badge birthday-badge--missing" href="/admin/items/edit/{{.Item.ID}}#birthday">
+                <span class="birthday-badge__label">{{T "items.birthday"}}</span>
+                <span class="birthday-badge__date">{{T "items.birthday.missing"}}</span>
+            </a>
+            {{end}}
         </div>
         <div style="display: flex; gap: 0.5rem;">
             {{if .IsAuthenticated}}
@@ -1016,6 +1033,7 @@
                         {{end}}
                         <th style="width: 80px;">{{T "items.col.qr"}}</th>
                         <th>{{T "items.col.name"}}</th>
+                        <th>{{T "items.birthday"}}</th>
                         <th>{{T "items.col.location"}}</th>
                         <th>{{T "items.col.status"}}</th>
                         <th>{{T "items.col.quantity"}}</th>
@@ -1052,6 +1070,13 @@
                                             <span style="color: var(--color-text-muted); font-size: 0.8rem; font-family: var(--font-mono);">{{T "items.model_prefix"}}: {{.ModelNumber}}</span>
                                         {{end}}
                                     </div>
+                                </td>
+                                <td data-label="{{T "items.birthday"}}">
+                                    {{if .Birthday.Valid}}
+                                        <time class="birthday-chip" datetime="{{.Birthday.String}}">{{.Birthday.String}}</time>
+                                    {{else}}
+                                        <span style="color: var(--color-text-light); font-size: 0.75rem;">--</span>
+                                    {{end}}
                                 </td>
                                 <td data-label="{{T "items.col.location"}}">
                                     {{if .LocationName.Valid}}
@@ -1137,7 +1162,7 @@
                         {{end}}
                     {{else}}
                         <tr>
-                            <td colspan="{{if .LabelPrinting}}8{{else}}7{{end}}" style="text-align: center; color: var(--color-text-light); padding: 5rem 1rem;">
+                            <td colspan="{{if .LabelPrinting}}9{{else}}8{{end}}" style="text-align: center; color: var(--color-text-light); padding: 5rem 1rem;">
                                 <div style="display: flex; flex-direction: column; align-items: center; gap: 1rem;">
                                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1" stroke="currentColor" style="width: 64px; height: 64px; color: var(--color-text-light);">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z" />
