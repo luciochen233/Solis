@@ -3,9 +3,29 @@
 
 PRAGMA foreign_keys = ON;
 
+-- 0. Users. Every location, tag, item, link and found report belongs to one
+-- user (user_id); user 1 is the owner and holds everything that existed
+-- before there were users. Users are declared in config.toml ([[users]]) and
+-- synced in at startup; nothing deletes them.
+CREATE TABLE IF NOT EXISTS users (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    email               TEXT NOT NULL DEFAULT '' COLLATE NOCASE, -- '' only for the implicit owner of a config without [[users]]
+    name                TEXT NOT NULL DEFAULT '',
+    found_contact       TEXT NOT NULL DEFAULT '',  -- shown on this user's public item pages ('' = [found] contact)
+    found_notify_to     TEXT NOT NULL DEFAULT '',  -- receives this user's found reports ('' = [found] notify_to)
+    default_location_id INTEGER,                   -- this user's "Default Room"
+    created_at          TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email COLLATE NOCASE) WHERE email != '';
+
+-- Indexes on the user_id columns below are created in db.go, after older
+-- databases have been given the column.
+
 -- 1. Locations Table (Supports hierarchical locations via parent_id)
 CREATE TABLE IF NOT EXISTS locations (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id         INTEGER NOT NULL DEFAULT 1,
     name            TEXT NOT NULL,
     slug            TEXT NOT NULL DEFAULT '',
     description     TEXT NOT NULL DEFAULT '',
@@ -25,9 +45,11 @@ CREATE INDEX IF NOT EXISTS idx_locations_parent ON locations(parent_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_locations_slug ON locations(slug);
 
 -- 2. Tags Table (Sleek labels for grouping items)
+-- Names are unique per user (index idx_tags_user_name, made in db.go).
 CREATE TABLE IF NOT EXISTS tags (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
-    name            TEXT NOT NULL UNIQUE,
+    user_id         INTEGER NOT NULL DEFAULT 1,
+    name            TEXT NOT NULL,
     color           TEXT NOT NULL DEFAULT '#e2e8f0', -- Hex code for pill color
     description     TEXT NOT NULL DEFAULT '',
     lifecycle_state TEXT NOT NULL DEFAULT 'active',
@@ -37,6 +59,7 @@ CREATE TABLE IF NOT EXISTS tags (
 -- 3. Items Table (Asset entries with purchase records and JSON custom fields)
 CREATE TABLE IF NOT EXISTS items (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id         INTEGER NOT NULL DEFAULT 1,
     name            TEXT NOT NULL,
     description     TEXT NOT NULL DEFAULT '',
     quantity        INTEGER NOT NULL DEFAULT 1,
@@ -68,8 +91,10 @@ CREATE TABLE IF NOT EXISTS item_tags (
 );
 
 -- 5. Links Table (Ported and enhanced from Glimmer)
+-- Slugs are one global namespace (they are public URLs), whoever owns the link.
 CREATE TABLE IF NOT EXISTS links (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id         INTEGER NOT NULL DEFAULT 1,
     slug            TEXT NOT NULL UNIQUE,
     url             TEXT NOT NULL,                       -- Redirect target (internal, e.g., '/items/12', or external)
     item_id         INTEGER REFERENCES items(id) ON DELETE CASCADE, -- Nullable; links specific assets to short URLs
@@ -85,6 +110,7 @@ CREATE INDEX IF NOT EXISTS idx_links_item ON links(item_id);
 -- "I found this item" reports submitted from an item's public page.
 CREATE TABLE IF NOT EXISTS found_reports (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id      INTEGER NOT NULL DEFAULT 1,      -- the item's owner, who gets the report
     item_id      INTEGER REFERENCES items(id) ON DELETE SET NULL,
     item_name    TEXT NOT NULL DEFAULT '',
     slug         TEXT NOT NULL DEFAULT '',
@@ -106,6 +132,7 @@ CREATE TABLE IF NOT EXISTS found_reports (
 );
 
 -- External short links (e.g. made by Glimmer) that item QR codes point to.
+-- Owned through their item, like item_tags.
 CREATE TABLE IF NOT EXISTS item_short_urls (
     item_id     INTEGER PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
     remote_slug TEXT NOT NULL,

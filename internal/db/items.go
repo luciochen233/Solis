@@ -8,6 +8,7 @@ import (
 
 type Item struct {
 	ID             int64
+	UserID         int64
 	Name           string
 	Description    string
 	Quantity       int
@@ -33,7 +34,7 @@ type Item struct {
 	LocationSlug   sql.NullString // Slug of assigned location
 }
 
-func (d *DB) CreateItem(item *Item, tagIDs []int64) (*Item, error) {
+func (d *DB) CreateItem(uid int64, item *Item, tagIDs []int64) (*Item, error) {
 	// Wrap in a SQLite transaction for safe consistency
 	tx, err := d.Conn.Begin()
 	if err != nil {
@@ -41,13 +42,17 @@ func (d *DB) CreateItem(item *Item, tagIDs []int64) (*Item, error) {
 	}
 	defer tx.Rollback()
 
+	if err := checkItemRefs(tx, uid, item.LocationID, tagIDs); err != nil {
+		return nil, err
+	}
+
 	res, err := tx.Exec(`
 		INSERT INTO items (
-			name, description, quantity, model_number, serial_number, status, 
+			user_id, name, description, quantity, model_number, serial_number, status, 
 			location_id, purchase_price, purchase_date, warranty_months, supplier, 
 			custom_fields, image_path, receipt_path, public_note, birthday
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		item.Name, item.Description, item.Quantity, item.ModelNumber, item.SerialNumber, item.Status,
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		uid, item.Name, item.Description, item.Quantity, item.ModelNumber, item.SerialNumber, item.Status,
 		item.LocationID, item.PurchasePrice, item.PurchaseDate, item.WarrantyMonths, item.Supplier,
 		item.CustomFields, item.ImagePath, item.ReceiptPath, item.PublicNote, item.Birthday,
 	)
@@ -60,6 +65,7 @@ func (d *DB) CreateItem(item *Item, tagIDs []int64) (*Item, error) {
 		return nil, err
 	}
 	item.ID = itemID
+	item.UserID = uid
 
 	// Insert tag associations
 	if len(tagIDs) > 0 {
@@ -84,18 +90,18 @@ func (d *DB) CreateItem(item *Item, tagIDs []int64) (*Item, error) {
 	return item, nil
 }
 
-func (d *DB) GetItem(id int64) (*Item, error) {
+func (d *DB) GetItem(uid, id int64) (*Item, error) {
 	row := d.Conn.QueryRow(`
 		SELECT 
 			i.id, i.name, i.description, i.quantity, i.model_number, i.serial_number, i.status, 
 			i.location_id, l.name AS location_name, i.purchase_price, i.purchase_date, i.warranty_months, 
 			i.supplier, i.custom_fields, i.image_path, i.receipt_path, i.created_at, i.updated_at,
-			COALESCE(lk.slug, '') AS short_slug, i.lifecycle_state, l.slug AS location_slug, i.public_note, i.birthday
+			COALESCE(lk.slug, '') AS short_slug, i.lifecycle_state, l.slug AS location_slug, i.public_note, i.birthday, i.user_id
 		FROM items i
-		LEFT JOIN locations l ON i.location_id = l.id
+		LEFT JOIN locations l ON i.location_id = l.id AND l.user_id = i.user_id
 		LEFT JOIN links lk ON lk.item_id = i.id
-		WHERE i.id = ?`,
-		id,
+		WHERE i.id = ? AND i.user_id = ?`,
+		id, uid,
 	)
 
 	item, err := scanItem(row)
@@ -104,7 +110,7 @@ func (d *DB) GetItem(id int64) (*Item, error) {
 	}
 
 	// Load tags for this item
-	tags, err := d.getItemTags(item.ID)
+	tags, err := d.getItemTags(uid, item.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -113,24 +119,31 @@ func (d *DB) GetItem(id int64) (*Item, error) {
 	return item, nil
 }
 
-func (d *DB) UpdateItem(item *Item, tagIDs []int64) error {
+func (d *DB) UpdateItem(uid int64, item *Item, tagIDs []int64) error {
 	tx, err := d.Conn.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 
-	_, err = tx.Exec(`
+	if err := checkItemRefs(tx, uid, item.LocationID, tagIDs); err != nil {
+		return err
+	}
+
+	res, err := tx.Exec(`
 		UPDATE items SET 
 			name = ?, description = ?, quantity = ?, model_number = ?, serial_number = ?, status = ?, 
 			location_id = ?, purchase_price = ?, purchase_date = ?, warranty_months = ?, supplier = ?, 
 			custom_fields = ?, image_path = ?, receipt_path = ?, public_note = ?, birthday = ?, updated_at = datetime('now') 
-		WHERE id = ?`,
+		WHERE id = ? AND user_id = ?`,
 		item.Name, item.Description, item.Quantity, item.ModelNumber, item.SerialNumber, item.Status,
 		item.LocationID, item.PurchasePrice, item.PurchaseDate, item.WarrantyMonths, item.Supplier,
-		item.CustomFields, item.ImagePath, item.ReceiptPath, item.PublicNote, item.Birthday, item.ID,
+		item.CustomFields, item.ImagePath, item.ReceiptPath, item.PublicNote, item.Birthday, item.ID, uid,
 	)
 	if err != nil {
+		return err
+	}
+	if err := oneRow(res); err != nil {
 		return err
 	}
 
@@ -158,44 +171,67 @@ func (d *DB) UpdateItem(item *Item, tagIDs []int64) error {
 	return tx.Commit()
 }
 
-func (d *DB) DeleteItem(id int64) error {
-	// Schema cascading rules handle tag mappings and short links automatically
-	_, err := d.Conn.Exec("DELETE FROM items WHERE id = ?", id)
-	return err
+func (d *DB) DeleteItem(uid, id int64) error {
+	tx, err := d.Conn.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var n int
+	if err := tx.QueryRow("SELECT COUNT(*) FROM items WHERE id = ? AND user_id = ?", id, uid).Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 {
+		return sql.ErrNoRows
+	}
+	// Foreign keys may be off on this connection, so the rows that hang off
+	// an item are removed here rather than left to ON DELETE CASCADE.
+	for _, stmt := range []string{
+		"DELETE FROM item_tags WHERE item_id = ?",
+		"DELETE FROM item_short_urls WHERE item_id = ?",
+		"DELETE FROM links WHERE item_id = ?",
+		"UPDATE found_reports SET item_id = NULL WHERE item_id = ?",
+		"DELETE FROM items WHERE id = ?",
+	} {
+		if _, err := tx.Exec(stmt, id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
-func (d *DB) SoftRemoveItem(id int64) error {
-	_, err := d.Conn.Exec("UPDATE items SET lifecycle_state = 'removed', updated_at = datetime('now') WHERE id = ?", id)
-	return err
+func (d *DB) setItemState(uid, id int64, state string) error {
+	res, err := d.Conn.Exec("UPDATE items SET lifecycle_state = ?, updated_at = datetime('now') WHERE id = ? AND user_id = ?", state, id, uid)
+	if err != nil {
+		return err
+	}
+	return oneRow(res)
 }
 
-func (d *DB) ArchiveItem(id int64) error {
-	_, err := d.Conn.Exec("UPDATE items SET lifecycle_state = 'archived', updated_at = datetime('now') WHERE id = ?", id)
-	return err
-}
+func (d *DB) SoftRemoveItem(uid, id int64) error { return d.setItemState(uid, id, "removed") }
 
-func (d *DB) RestoreItem(id int64) error {
-	_, err := d.Conn.Exec("UPDATE items SET lifecycle_state = 'active', updated_at = datetime('now') WHERE id = ?", id)
-	return err
-}
+func (d *DB) ArchiveItem(uid, id int64) error { return d.setItemState(uid, id, "archived") }
 
-func (d *DB) ListItems(showRemoved bool) ([]Item, error) {
+func (d *DB) RestoreItem(uid, id int64) error { return d.setItemState(uid, id, "active") }
+
+func (d *DB) ListItems(uid int64, showRemoved bool) ([]Item, error) {
 	query := `
 		SELECT 
 			i.id, i.name, i.description, i.quantity, i.model_number, i.serial_number, i.status, 
 			i.location_id, l.name AS location_name, i.purchase_price, i.purchase_date, i.warranty_months, 
 			i.supplier, i.custom_fields, i.image_path, i.receipt_path, i.created_at, i.updated_at,
-			COALESCE(lk.slug, '') AS short_slug, i.lifecycle_state, l.slug AS location_slug, i.public_note, i.birthday
+			COALESCE(lk.slug, '') AS short_slug, i.lifecycle_state, l.slug AS location_slug, i.public_note, i.birthday, i.user_id
 		FROM items i
-		LEFT JOIN locations l ON i.location_id = l.id
+		LEFT JOIN locations l ON i.location_id = l.id AND l.user_id = i.user_id
 		LEFT JOIN links lk ON lk.item_id = i.id
+		WHERE i.user_id = ?
 	`
 	if !showRemoved {
-		query += " WHERE i.lifecycle_state != 'removed'"
+		query += " AND i.lifecycle_state != 'removed'"
 	}
 	query += " ORDER BY CASE i.lifecycle_state WHEN 'archived' THEN 1 WHEN 'removed' THEN 2 ELSE 0 END, i.id DESC"
 
-	rows, err := d.Conn.Query(query)
+	rows, err := d.Conn.Query(query, uid)
 	if err != nil {
 		return nil, err
 	}
@@ -217,7 +253,7 @@ func (d *DB) ListItems(showRemoved bool) ([]Item, error) {
 	}
 
 	// Bulk load tags to avoid N+1 queries
-	tagMap, err := d.getBulkItemTags(itemIDs)
+	tagMap, err := d.getBulkItemTags(uid, itemIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -238,13 +274,13 @@ func (d *DB) ListItems(showRemoved bool) ([]Item, error) {
 	return items, nil
 }
 
-func (d *DB) getItemTags(itemID int64) ([]Tag, error) {
+func (d *DB) getItemTags(uid, itemID int64) ([]Tag, error) {
 	rows, err := d.Conn.Query(`
 		SELECT t.id, t.name, t.color, t.description 
 		FROM item_tags it
-		JOIN tags t ON it.tag_id = t.id
+		JOIN tags t ON it.tag_id = t.id AND t.user_id = ?
 		WHERE it.item_id = ?`,
-		itemID,
+		uid, itemID,
 	)
 	if err != nil {
 		return nil, err
@@ -262,7 +298,7 @@ func (d *DB) getItemTags(itemID int64) ([]Tag, error) {
 	return tags, rows.Err()
 }
 
-func (d *DB) getBulkItemTags(itemIDs []int64) (map[int64][]Tag, error) {
+func (d *DB) getBulkItemTags(uid int64, itemIDs []int64) (map[int64][]Tag, error) {
 	tagMap := make(map[int64][]Tag)
 	if len(itemIDs) == 0 {
 		return tagMap, nil
@@ -280,10 +316,10 @@ func (d *DB) getBulkItemTags(itemIDs []int64) (map[int64][]Tag, error) {
 	query := fmt.Sprintf(`
 		SELECT it.item_id, t.id, t.name, t.color, t.description 
 		FROM item_tags it
-		JOIN tags t ON it.tag_id = t.id
+		JOIN tags t ON it.tag_id = t.id AND t.user_id = ?
 		WHERE it.item_id IN (%s)`, inClause)
 
-	rows, err := d.Conn.Query(query)
+	rows, err := d.Conn.Query(query, uid)
 	if err != nil {
 		return nil, err
 	}
@@ -316,7 +352,7 @@ func scanItem(row interface {
 	err := row.Scan(
 		&i.ID, &i.Name, &i.Description, &i.Quantity, &i.ModelNumber, &i.SerialNumber, &i.Status,
 		&locID, &locName, &price, &date, &warranty, &i.Supplier, &i.CustomFields, &i.ImagePath,
-		&i.ReceiptPath, &created, &updated, &i.ShortSlug, &i.LifecycleState, &locSlug, &i.PublicNote, &i.Birthday,
+		&i.ReceiptPath, &created, &updated, &i.ShortSlug, &i.LifecycleState, &locSlug, &i.PublicNote, &i.Birthday, &i.UserID,
 	)
 	if err != nil {
 		return nil, err
@@ -338,38 +374,45 @@ func (d *DB) arrangeTags(roomName string, tags []Tag) []Tag {
 	return tags
 }
 
-// GetLastUsedLocationID returns the location ID of the most recently created/added item.
-// If no items exist or none have a location assigned, it defaults to 1 (Default Room).
-func (d *DB) GetLastUsedLocationID() (int64, error) {
+// GetLastUsedLocationID returns the location ID of the user's most recently
+// created/added item. If they have no items or none with a location, it is
+// their Default Room.
+func (d *DB) GetLastUsedLocationID(uid int64) (int64, error) {
 	var locID int64
-	err := d.Conn.QueryRow("SELECT location_id FROM items WHERE location_id IS NOT NULL ORDER BY id DESC LIMIT 1").Scan(&locID)
+	err := d.Conn.QueryRow(`SELECT i.location_id FROM items i JOIN locations l ON l.id = i.location_id AND l.user_id = i.user_id
+		WHERE i.user_id = ? ORDER BY i.id DESC LIMIT 1`, uid).Scan(&locID)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return 1, nil // Fallback to Default Room
+			return d.DefaultLocationID(uid), nil
 		}
 		return 0, err
 	}
 	return locID, nil
 }
 
-func (d *DB) ListItemsByLocation(locID int64, showRemoved bool) ([]Item, error) {
+// DefaultLocationID returns the user's Default Room.
+func (d *DB) DefaultLocationID(uid int64) int64 {
+	return d.defaultLocationID(uid)
+}
+
+func (d *DB) ListItemsByLocation(uid, locID int64, showRemoved bool) ([]Item, error) {
 	query := `
 		SELECT 
 			i.id, i.name, i.description, i.quantity, i.model_number, i.serial_number, i.status, 
 			i.location_id, l.name AS location_name, i.purchase_price, i.purchase_date, i.warranty_months, 
 			i.supplier, i.custom_fields, i.image_path, i.receipt_path, i.created_at, i.updated_at,
-			COALESCE(lk.slug, '') AS short_slug, i.lifecycle_state, l.slug AS location_slug, i.public_note, i.birthday
+			COALESCE(lk.slug, '') AS short_slug, i.lifecycle_state, l.slug AS location_slug, i.public_note, i.birthday, i.user_id
 		FROM items i
-		LEFT JOIN locations l ON i.location_id = l.id
+		LEFT JOIN locations l ON i.location_id = l.id AND l.user_id = i.user_id
 		LEFT JOIN links lk ON lk.item_id = i.id
-		WHERE i.location_id = ?
+		WHERE i.location_id = ? AND i.user_id = ?
 	`
 	if !showRemoved {
 		query += " AND i.lifecycle_state != 'removed'"
 	}
 	query += " ORDER BY CASE i.lifecycle_state WHEN 'archived' THEN 1 WHEN 'removed' THEN 2 ELSE 0 END, i.id DESC"
 
-	rows, err := d.Conn.Query(query, locID)
+	rows, err := d.Conn.Query(query, locID, uid)
 	if err != nil {
 		return nil, err
 	}
@@ -391,7 +434,7 @@ func (d *DB) ListItemsByLocation(locID int64, showRemoved bool) ([]Item, error) 
 	}
 
 	// Bulk load tags to avoid N+1 queries
-	tagMap, err := d.getBulkItemTags(itemIDs)
+	tagMap, err := d.getBulkItemTags(uid, itemIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -412,8 +455,56 @@ func (d *DB) ListItemsByLocation(locID int64, showRemoved bool) ([]Item, error) 
 	return items, nil
 }
 
-func (d *DB) MoveItemLocation(itemID, newLocID int64) error {
-	_, err := d.Conn.Exec("UPDATE items SET location_id = ?, updated_at = datetime('now') WHERE id = ?", newLocID, itemID)
-	return err
+func (d *DB) MoveItemLocation(uid, itemID, newLocID int64) error {
+	if err := checkItemRefs(d.Conn, uid, sql.NullInt64{Int64: newLocID, Valid: true}, nil); err != nil {
+		return err
+	}
+	res, err := d.Conn.Exec("UPDATE items SET location_id = ?, updated_at = datetime('now') WHERE id = ? AND user_id = ?", newLocID, itemID, uid)
+	if err != nil {
+		return err
+	}
+	return oneRow(res)
+}
+
+// ErrNotYours is returned when a write would link a user's row to a
+// location, tag or item that is not theirs. It is sql.ErrNoRows itself, so
+// every caller shows it exactly like a missing row: nobody learns that the
+// other user's row exists.
+var ErrNotYours = sql.ErrNoRows
+
+// checkItemRefs makes sure an item's location and tags belong to uid.
+func checkItemRefs(x execer, uid int64, locID sql.NullInt64, tagIDs []int64) error {
+	if locID.Valid {
+		if !owns(x, "locations", uid, locID.Int64) {
+			return ErrNotYours
+		}
+	}
+	for _, tagID := range tagIDs {
+		if !owns(x, "tags", uid, tagID) {
+			return ErrNotYours
+		}
+	}
+	return nil
+}
+
+// owns reports whether row id of table (a constant) belongs to uid.
+func owns(x execer, table string, uid, id int64) bool {
+	var n int
+	if err := x.QueryRow("SELECT COUNT(*) FROM "+table+" WHERE id = ? AND user_id = ?", id, uid).Scan(&n); err != nil {
+		return false
+	}
+	return n > 0
+}
+
+// oneRow turns an UPDATE or DELETE that matched nothing into sql.ErrNoRows.
+func oneRow(res sql.Result) error {
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
 }
 

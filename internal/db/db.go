@@ -271,25 +271,10 @@ func migrate(conn *sql.DB) error {
 		}
 	}
 
-	// Check if locations count is 0
-	var count int
-	err = conn.QueryRow("SELECT COUNT(*) FROM locations").Scan(&count)
-	if err != nil {
-		return fmt.Errorf("checking locations count: %w", err)
-	}
-
-	if count == 0 {
-		// Create the default room with explicit ID 1 and slug 'default-room'
-		_, err = conn.Exec("INSERT INTO locations (id, name, slug, description) VALUES (1, 'Default Room', 'default-room', 'Default Room for unassigned items')")
-		if err != nil {
-			return fmt.Errorf("inserting default room: %w", err)
-		}
-
-		// Create the corresponding tag for Default Room
-		_, err = conn.Exec("INSERT INTO tags (name, color, description) VALUES ('Default Room', '#f59e0b', 'Default tag for items in Default Room')")
-		if err != nil {
-			return fmt.Errorf("inserting default room tag: %w", err)
-		}
+	// Multi-user: every row of these tables belongs to a user. Rows from
+	// before there were users belong to the owner, user 1.
+	if err := migrateUsers(conn); err != nil {
+		return err
 	}
 
 	return nil
