@@ -73,6 +73,20 @@ func main() {
 		}
 	}()
 
+	// Bring the users table in line with [[users]]: adds new users (each with
+	// a Default Room of their own) and updates names and contacts. The first
+	// entry is the owner, user 1, who keeps everything that existed before.
+	if len(cfg.Users) > 0 {
+		specs := make([]db.UserSpec, len(cfg.Users))
+		for i, u := range cfg.Users {
+			specs[i] = db.UserSpec{Email: u.Email, Name: u.Name, FoundContact: u.FoundContact, FoundNotifyTo: u.FoundNotifyTo}
+		}
+		if err := database.SyncUsers(specs); err != nil {
+			log.Fatalf("Failed to set up users: %v", err)
+		}
+		log.Printf("%d user(s) configured; the owner is %s", len(cfg.Users), cfg.Users[0].Email)
+	}
+
 	// Ensure upload directory exists before starting server
 	if err := os.MkdirAll(cfg.Upload.Dir, 0755); err != nil {
 		log.Fatalf("Failed to create upload directory: %v", err)

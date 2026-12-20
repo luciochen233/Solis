@@ -57,8 +57,10 @@ type Server struct {
 	// zero values mean the defaults (see mcp_labels.go).
 	labelJobWait time.Duration
 	labelJobPoll time.Duration
-	catalog      []config.CatalogCategory
-	i18n         *i18n.Translator
+	// labelJobs remembers who started which print job (labels.go).
+	labelJobs labelJobOwners
+	catalog   []config.CatalogCategory
+	i18n      *i18n.Translator
 }
 
 func New(cfg *config.Config, database *db.DB) *Server {
@@ -224,7 +226,8 @@ func (s *Server) Start() error {
 	mux.HandleFunc("POST /admin/shortener/archive/{id}", s.requireAuth(s.requireCSRF(s.handleLinkArchive)))
 	mux.HandleFunc("POST /admin/shortener/restore/{id}", s.requireAuth(s.requireCSRF(s.handleLinkRestore)))
 	mux.HandleFunc("POST /admin/shortener/permanent-delete/{id}", s.requireAuth(s.requireCSRF(s.handleLinkPermanentDelete)))
-	mux.HandleFunc("POST /admin/shortener/slug-length", s.requireAuth(s.requireCSRF(s.handleSlugLengthUpdate)))
+	// A global setting: the owner's alone.
+	mux.HandleFunc("POST /admin/shortener/slug-length", s.requireAuth(s.requireOwner(s.requireCSRF(s.handleSlugLengthUpdate))))
 
 	// 10. QR & Labels
 	mux.HandleFunc("GET /admin/qr/{slug}", s.requireAuth(s.handleQR))

@@ -20,6 +20,8 @@ import (
 // the find. Nothing else from the item record is shown.
 
 // renderFoundCard renders the guest view of an item.
+// It is always the guest view, also for a signed-in user who is not the
+// item's owner.
 func (s *Server) renderFoundCard(w http.ResponseWriter, r *http.Request, item *db.Item, slug string) {
 	q := r.URL.Query()
 	s.render(w, r, "found.html", PageData{
@@ -27,10 +29,29 @@ func (s *Server) renderFoundCard(w http.ResponseWriter, r *http.Request, item *d
 		Item:          item,
 		FoundSlug:     slug,
 		FoundRef:      strings.ToUpper(slug),
-		FoundContact:  s.cfg.Found.Contact,
+		FoundContact:  s.foundContact(item.UserID),
 		FoundReported: q.Get("reported") == "1",
 		FoundLimited:  q.Get("reported") == "wait",
+		GuestView:     true,
 	})
+}
+
+// foundContact is the contact line shown on a user's public item pages:
+// theirs ([[users]] found_contact), else the global [found] contact.
+func (s *Server) foundContact(userID int64) string {
+	if u, err := s.db.GetUser(userID); err == nil && u.FoundContact != "" {
+		return u.FoundContact
+	}
+	return s.cfg.Found.Contact
+}
+
+// foundNotifyTo is where a user's found reports are mailed: their own
+// address ([[users]] found_notify_to), else the global [found] notify_to.
+func (s *Server) foundNotifyTo(userID int64) string {
+	if u, err := s.db.GetUser(userID); err == nil && u.FoundNotifyTo != "" {
+		return u.FoundNotifyTo
+	}
+	return s.cfg.Found.NotifyTo
 }
 
 // handleFoundReport records an "I found this" report and notifies the owner.
@@ -44,12 +65,16 @@ func (s *Server) handleFoundReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	slugVal := strings.ToLower(r.PathValue("slug"))
-	link, err := s.db.GetLinkBySlug(slugVal)
+	link, err := s.db.PublicLinkBySlug(slugVal)
 	if err != nil || !link.ItemID.Valid || link.LifecycleState == "removed" {
 		s.render404(w, r)
 		return
 	}
-	item, err := s.db.GetItem(link.ItemID.Int64)
+	if !s.cfg.Server.PublicItems && !s.viewerOwns(r, link.UserID) {
+		s.render404(w, r)
+		return
+	}
+	item, err := s.db.GetItem(link.UserID, link.ItemID.Int64)
 	if err != nil || item.LifecycleState == "removed" {
 		s.render404(w, r)
 		return
@@ -63,6 +88,7 @@ func (s *Server) handleFoundReport(w http.ResponseWriter, r *http.Request) {
 	}
 
 	report := &db.FoundReport{
+		UserID:    item.UserID, // the owner gets the report, and only the owner sees it
 		ItemID:    sql.NullInt64{Int64: item.ID, Valid: true},
 		ItemName:  item.Name,
 		Slug:      link.Slug,
@@ -114,7 +140,7 @@ func (s *Server) handleFoundReport(w http.ResponseWriter, r *http.Request) {
 // ---- Admin ----
 
 func (s *Server) handleAdminFound(w http.ResponseWriter, r *http.Request) {
-	reports, err := s.db.ListFoundReports(200)
+	reports, err := s.db.ListFoundReports(uid(r), 200)
 	if err != nil {
 		http.Error(w, "Failed to load reports", http.StatusInternalServerError)
 		return
@@ -123,7 +149,7 @@ func (s *Server) handleAdminFound(w http.ResponseWriter, r *http.Request) {
 		CSRFToken:    s.csrfToken(w, r),
 		ActiveNav:    "found",
 		FoundReports: reports,
-		MailReady:    s.cfg.Found.NotifyTo != "" && s.mailer.Configured(),
+		MailReady:    s.foundNotifyTo(uid(r)) != "" && s.mailer.Configured(),
 		Toast:        r.URL.Query().Get("toast"),
 		ToastType:    r.URL.Query().Get("toast_type"),
 	})
@@ -135,7 +161,7 @@ func (s *Server) handleAdminFoundDelete(w http.ResponseWriter, r *http.Request) 
 		s.render404(w, r)
 		return
 	}
-	_ = s.db.DeleteFoundReport(id)
+	_ = s.db.DeleteFoundReport(uid(r), id)
 	http.Redirect(w, r, "/admin/found?toast=Report+deleted&toast_type=success", http.StatusSeeOther)
 }
 

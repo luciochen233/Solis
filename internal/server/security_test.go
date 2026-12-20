@@ -67,7 +67,7 @@ func webTestServer(t *testing.T, mutate func(*config.Config)) *Server {
 
 func sessionCookie(t *testing.T, s *Server) *http.Cookie {
 	t.Helper()
-	token, err := s.sessions.Create()
+	token, err := s.sessions.Create(1)
 	if err != nil {
 		t.Fatalf("create session: %v", err)
 	}
@@ -94,7 +94,7 @@ func get(h http.Handler, path string, cookies ...*http.Cookie) *httptest.Respons
 // addItem creates an item in the default room and returns its short slug.
 func addItem(t *testing.T, s *Server, name string) (int64, string) {
 	t.Helper()
-	item, err := s.db.CreateItem(&db.Item{
+	item, err := s.db.CreateItem(1, &db.Item{
 		Name:       name,
 		Quantity:   1,
 		Status:     "In Storage",
@@ -103,8 +103,8 @@ func addItem(t *testing.T, s *Server, name string) (int64, string) {
 	if err != nil {
 		t.Fatalf("create item: %v", err)
 	}
-	s.syncItemShortlink(item.ID, 1)
-	link, err := s.db.GetLinkByItemID(item.ID)
+	s.syncItemShortlink(1, item.ID, 1)
+	link, err := s.db.GetLinkByItemID(1, item.ID)
 	if err != nil {
 		t.Fatalf("item link: %v", err)
 	}
@@ -222,7 +222,7 @@ func TestRemovedItemHiddenFromGuests(t *testing.T) {
 	if rec := get(mux, "/default-room/"+slug); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Camping stove") {
 		t.Fatalf("guest GET item page: got %d", rec.Code)
 	}
-	if err := s.db.SoftRemoveItem(id); err != nil {
+	if err := s.db.SoftRemoveItem(1, id); err != nil {
 		t.Fatal(err)
 	}
 	if rec := get(mux, "/default-room/"+slug); rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), "Camping stove") {

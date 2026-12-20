@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"Solis/internal/cfaccess"
+	"Solis/internal/db"
 )
 
 const (
@@ -68,8 +69,22 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 	// IP's rate-limit window — concurrent guesses from one IP cannot race past
 	// it — and only a successful login releases it again. Failures therefore
 	// throttle the IP; successful clients are not slowed down.
+	//
+	// Every way in yields a user, and every tool works on that user's data
+	// only: the shared [mcp] api_key and Basic auth are the owner's, a
+	// [[users]] mcp_api_key is its user's, and an Access sign-in is the user
+	// with that email.
 	ip := s.clientIP(r)
-	authorized := s.mcpAPIKeyAuth(r) || s.mcpAccessAuth(r)
+	user := s.mcpAPIKeyUser(r)
+	if user == nil {
+		var refused bool
+		user, refused = s.mcpAccessUser(r)
+		if refused {
+			writeMCPHTTPError(w, nil, http.StatusForbidden, -32000, "This account is not set up on this Solis")
+			return
+		}
+	}
+	authorized := user != nil
 	if !authorized {
 		if username, password, hasBasic := r.BasicAuth(); hasBasic {
 			if !s.authLimiter.Allow(ip) {
@@ -87,7 +102,7 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 			}
 			if usernameOK && passwordOK {
 				s.authLimiter.Forget(ip)
-				authorized = true
+				user, authorized = &db.User{ID: db.OwnerID}, true
 			}
 		}
 	}
@@ -139,7 +154,7 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 	case "tools/list":
 		writeMCPResult(w, req.ID, map[string]any{"tools": mcpTools()})
 	case "tools/call":
-		s.handleMCPToolCall(w, req)
+		s.handleMCPToolCall(w, req, user)
 	default:
 		// A JSON-RPC error on HTTP 200: an unknown method is a protocol-level
 		// answer, and some clients treat a non-2xx status as a dead transport.
@@ -171,35 +186,71 @@ func negotiateMCPVersion(params json.RawMessage) string {
 	return mcpProtocolVersion
 }
 
-// mcpAPIKeyAuth checks the configured API key via constant-time comparison.
-// Returns false (rather than matching) when no API key is configured.
-func (s *Server) mcpAPIKeyAuth(r *http.Request) bool {
-	if s.cfg.MCP.APIKey == "" {
-		return false
+// mcpAPIKeyUser returns the user whose API key the request carries (as
+// Bearer or X-API-Key), or nil. The shared [mcp] api_key is the owner's; a
+// [[users]] mcp_api_key is that user's. Every key is compared, in constant
+// time, so timing does not tell which one matched; an empty key never
+// matches.
+func (s *Server) mcpAPIKeyUser(r *http.Request) *db.User {
+	var tokens []string
+	if token := bearerToken(r.Header.Get("Authorization")); token != "" {
+		tokens = append(tokens, token)
 	}
-	if token := bearerToken(r.Header.Get("Authorization")); token != "" && constantTimeEqual(token, s.cfg.MCP.APIKey) {
-		return true
+	if token := r.Header.Get("X-API-Key"); token != "" {
+		tokens = append(tokens, token)
 	}
-	if token := r.Header.Get("X-API-Key"); token != "" && constantTimeEqual(token, s.cfg.MCP.APIKey) {
-		return true
+	if len(tokens) == 0 {
+		return nil
 	}
-	return false
+	matchedOwner := false
+	matchedEmail := ""
+	for _, token := range tokens {
+		if s.cfg.MCP.APIKey != "" && constantTimeEqual(token, s.cfg.MCP.APIKey) {
+			matchedOwner = true
+		}
+		for _, entry := range s.cfg.Users {
+			if entry.MCPAPIKey != "" && constantTimeEqual(token, entry.MCPAPIKey) {
+				matchedEmail = entry.Email
+			}
+		}
+	}
+	var u *db.User
+	var err error
+	switch {
+	case matchedOwner:
+		// The owner always exists (the database migration makes sure).
+		return &db.User{ID: db.OwnerID}
+	case matchedEmail != "":
+		u, err = s.db.GetUserByEmail(matchedEmail)
+	default:
+		return nil
+	}
+	if err != nil {
+		return nil
+	}
+	return u
 }
 
-// mcpAccessAuth reports whether Cloudflare Access vouches for the caller: the
-// request carries an Access token for the MCP application and an allowed
-// email (see [mcp.cloudflare_access]). OAuth clients sign in this way; the
-// token is verified here, so reaching this server without passing through
-// Access gains nothing.
-func (s *Server) mcpAccessAuth(r *http.Request) bool {
+// mcpAccessUser returns the user Cloudflare Access vouches for: the request
+// carries an Access token for the MCP application and an allowed email (see
+// [mcp.cloudflare_access]) that is a user here. OAuth clients sign in this
+// way; the token is verified here, so reaching this server without passing
+// through Access gains nothing. refused is set for a valid token whose email
+// is no user of this Solis.
+func (s *Server) mcpAccessUser(r *http.Request) (u *db.User, refused bool) {
 	if s.mcpAccess == nil || r.Header.Get(cfaccess.Header) == "" {
-		return false
+		return nil, false
 	}
-	if _, err := s.mcpAccess.Email(r); err != nil {
+	email, err := s.mcpAccess.Email(r)
+	if err != nil {
 		log.Printf("mcp cloudflare access sign-in refused from %s: %v", s.clientIP(r), err)
-		return false
+		return nil, false
 	}
-	return true
+	if u = s.userForAccessEmail(email); u == nil {
+		log.Printf("mcp cloudflare access sign-in refused from %s: %s is not a user of this Solis", s.clientIP(r), email)
+		return nil, true
+	}
+	return u, false
 }
 
 func (s *Server) validMCPOrigin(r *http.Request) bool {

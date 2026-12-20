@@ -41,12 +41,12 @@ func addLabelItem(t *testing.T, s *Server, item db.Item) *db.Item {
 	t.Helper()
 	item.Quantity, item.Status = 1, "In Storage"
 	item.LocationID = sql.NullInt64{Int64: 1, Valid: true}
-	created, err := s.db.CreateItem(&item, nil)
+	created, err := s.db.CreateItem(1, &item, nil)
 	if err != nil {
 		t.Fatalf("create item: %v", err)
 	}
-	s.syncItemShortlink(created.ID, 1)
-	loaded, err := s.db.GetItem(created.ID)
+	s.syncItemShortlink(1, created.ID, 1)
+	loaded, err := s.db.GetItem(1, created.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestLabelEntryForAnItem(t *testing.T) {
 		Name: "Nikon  Z8", PublicNote: "Reward if returned", ModelNumber: "N2137",
 		Description: "Camera body.\nBought used, shutter count 12k.",
 	})
-	link, _ := s.db.GetLinkByItemID(item.ID)
+	link, _ := s.db.GetLinkByItemID(1, item.ID)
 	target := s.labels[0]
 	ctx := context.Background()
 
@@ -175,7 +175,7 @@ func TestLabelQRUsesTheGlimmerLink(t *testing.T) {
 	fake, glimmer := newFakeGlimmer(t)
 	s.glimmer = glimmer
 	item := addLabelItem(t, s, db.Item{Name: "Passport folder"})
-	link, _ := s.db.GetLinkByItemID(item.ID)
+	link, _ := s.db.GetLinkByItemID(1, item.ID)
 	ctx := context.Background()
 
 	order, err := s.newLabelOrder(ctx, s.labels[0], []labelItem{{Item: item}}, "", 1)
@@ -187,7 +187,7 @@ func TestLabelQRUsesTheGlimmerLink(t *testing.T) {
 	}
 
 	other := addLabelItem(t, s, db.Item{Name: "Umbrella"})
-	otherLink, _ := s.db.GetLinkByItemID(other.ID)
+	otherLink, _ := s.db.GetLinkByItemID(1, other.ID)
 	fake.mu.Lock()
 	fake.fail = true
 	fake.mu.Unlock()
@@ -411,7 +411,7 @@ func TestLabelControlsInPages(t *testing.T) {
 	rec = httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/admin", nil)
 	req.AddCookie(cookie)
-	s.handleAdminItems(rec, req)
+	s.requireAuth(s.handleAdminItems)(rec, req)
 	if body := rec.Body.String(); !strings.Contains(body, `class="label-select"`) || !strings.Contains(body, `id="label-print-selected"`) {
 		t.Error("items list: no selection boxes or print button")
 	}

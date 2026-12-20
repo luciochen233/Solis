@@ -94,7 +94,7 @@ func TestMCPWriteToolsCreateAndUpdateInventory(t *testing.T) {
 		db: database,
 	}
 
-	tagResult, err := srv.mcpCreateTag(map[string]any{
+	tagResult, err := srv.mcpCreateTag(1, map[string]any{
 		"name":        "Workbench",
 		"color":       "#3b82f6",
 		"description": "Garage bench items",
@@ -104,13 +104,13 @@ func TestMCPWriteToolsCreateAndUpdateInventory(t *testing.T) {
 	}
 	tagID := tagResult.(mcpTag).ID
 
-	locResult, err := srv.mcpCreateLocation(map[string]any{"name": "Garage"})
+	locResult, err := srv.mcpCreateLocation(1, map[string]any{"name": "Garage"})
 	if err != nil {
 		t.Fatalf("create location: %v", err)
 	}
 	locID := locResult.(mcpLocation).ID
 
-	itemResult, err := srv.mcpCreateItem(map[string]any{
+	itemResult, err := srv.mcpCreateItem(1, map[string]any{
 		"name":        "Torque wrench",
 		"quantity":    float64(1),
 		"status":      "In Storage",
@@ -125,7 +125,7 @@ func TestMCPWriteToolsCreateAndUpdateInventory(t *testing.T) {
 		t.Fatalf("expected created item with shortlink, got %#v", item)
 	}
 
-	updatedResult, err := srv.mcpUpdateItem(map[string]any{
+	updatedResult, err := srv.mcpUpdateItem(1, map[string]any{
 		"id":       float64(item.ID),
 		"quantity": float64(2),
 		"supplier": "Local hardware store",
@@ -138,10 +138,10 @@ func TestMCPWriteToolsCreateAndUpdateInventory(t *testing.T) {
 		t.Fatalf("expected patched item, got %#v", updated)
 	}
 
-	if _, err := srv.mcpUpdateLocation(map[string]any{"id": float64(locID), "description": "Main tool storage"}); err != nil {
+	if _, err := srv.mcpUpdateLocation(1, map[string]any{"id": float64(locID), "description": "Main tool storage"}); err != nil {
 		t.Fatalf("update location: %v", err)
 	}
-	if _, err := srv.mcpUpdateTag(map[string]any{"id": float64(tagID), "description": "Updated"}); err != nil {
+	if _, err := srv.mcpUpdateTag(1, map[string]any{"id": float64(tagID), "description": "Updated"}); err != nil {
 		t.Fatalf("update tag: %v", err)
 	}
 }

@@ -42,7 +42,7 @@ func postFound(h http.Handler, slug, ip string, form url.Values, headers map[str
 // form — and nothing else from the record.
 func TestGuestSeesFoundCardOnly(t *testing.T) {
 	s := webTestServer(t, func(c *config.Config) { c.Found.Contact = "If found, call the front desk" })
-	item, err := s.db.CreateItem(&db.Item{
+	item, err := s.db.CreateItem(1, &db.Item{
 		Name:         "Trail camera",
 		Description:  "Bought for 480 at the outlet",
 		SerialNumber: "SN-SECRET-1",
@@ -55,8 +55,8 @@ func TestGuestSeesFoundCardOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.syncItemShortlink(item.ID, 1)
-	link, _ := s.db.GetLinkByItemID(item.ID)
+	s.syncItemShortlink(1, item.ID, 1)
+	link, _ := s.db.GetLinkByItemID(1, item.ID)
 
 	body := get(publicMux(s), "/default-room/"+link.Slug).Body.String()
 	for _, want := range []string{"Trail camera", "Reward if returned", "If found, call the front desk", `action="/found/` + link.Slug + `"`, strings.ToUpper(link.Slug)} {
@@ -101,7 +101,7 @@ func TestFoundReportIsStoredWithCleanedInput(t *testing.T) {
 		t.Fatalf("report: got %d %q", rec.Code, rec.Header().Get("Location"))
 	}
 
-	reports, err := s.db.ListFoundReports(10)
+	reports, err := s.db.ListFoundReports(1, 10)
 	if err != nil || len(reports) != 1 {
 		t.Fatalf("stored reports: %d (err %v), want 1", len(reports), err)
 	}
@@ -143,7 +143,7 @@ func TestFoundReportDropsImpossibleCoordinatesAndUntrustedGeoHeaders(t *testing.
 	postFound(foundMux(s), slug, "10.0.0.9", url.Values{"gps_lat": {"123.0"}, "gps_lon": {"10"}}, map[string]string{
 		"CF-IPCountry": "ZZ", "X-Forwarded-For": "6.6.6.6",
 	})
-	reports, _ := s.db.ListFoundReports(10)
+	reports, _ := s.db.ListFoundReports(1, 10)
 	if len(reports) != 1 {
 		t.Fatalf("reports: %d", len(reports))
 	}
@@ -168,7 +168,7 @@ func TestFoundReportThrottledPerIP(t *testing.T) {
 	if rec := postFound(mux, slug, "10.0.0.10", url.Values{}, nil); !strings.HasSuffix(rec.Header().Get("Location"), "?reported=1") {
 		t.Errorf("another address should not be throttled: %q", rec.Header().Get("Location"))
 	}
-	if reports, _ := s.db.ListFoundReports(10); len(reports) != 2 {
+	if reports, _ := s.db.ListFoundReports(1, 10); len(reports) != 2 {
 		t.Errorf("stored %d reports, want 2", len(reports))
 	}
 }
@@ -176,7 +176,7 @@ func TestFoundReportThrottledPerIP(t *testing.T) {
 func TestFoundReportRejectsWhatIsNotAnActiveItem(t *testing.T) {
 	s := webTestServer(t, nil)
 	id, slug := addItem(t, s, "Old lamp")
-	if _, err := s.db.CreateLink("docs", "https://example.org/", "admin", sql.NullInt64{}); err != nil {
+	if _, err := s.db.CreateLink(1, "docs", "https://example.org/", "admin", sql.NullInt64{}); err != nil {
 		t.Fatal(err)
 	}
 	mux := foundMux(s)
@@ -187,7 +187,7 @@ func TestFoundReportRejectsWhatIsNotAnActiveItem(t *testing.T) {
 	if rec := postFound(mux, "docs", "10.0.0.2", url.Values{}, nil); rec.Code != http.StatusNotFound {
 		t.Errorf("custom short link: %d, want 404", rec.Code)
 	}
-	_ = s.db.SoftRemoveItem(id)
+	_ = s.db.SoftRemoveItem(1, id)
 	if rec := postFound(mux, slug, "10.0.0.3", url.Values{}, nil); rec.Code != http.StatusNotFound {
 		t.Errorf("removed item: %d, want 404", rec.Code)
 	}
@@ -200,7 +200,7 @@ func TestFoundReportRejectsWhatIsNotAnActiveItem(t *testing.T) {
 	if rec.Code != http.StatusForbidden {
 		t.Errorf("missing CSRF token: %d, want 403", rec.Code)
 	}
-	if reports, _ := s.db.ListFoundReports(10); len(reports) != 0 {
+	if reports, _ := s.db.ListFoundReports(1, 10); len(reports) != 0 {
 		t.Errorf("stored %d reports, want none", len(reports))
 	}
 
@@ -227,7 +227,7 @@ func waitAllEmailed(t *testing.T, s *Server, want int) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
 	for {
-		reports, _ := s.db.ListFoundReports(50)
+		reports, _ := s.db.ListFoundReports(1, 50)
 		emailed := 0
 		for _, r := range reports {
 			if r.Emailed {
@@ -302,7 +302,7 @@ func TestPendingFoundReportsAreSentLater(t *testing.T) {
 	mux := foundMux(s)
 	postFound(mux, slugA, "10.0.0.1", url.Values{"message": {"about the tent"}}, nil)
 	postFound(mux, slugB, "10.0.0.2", url.Values{"message": {"about the lantern"}}, nil)
-	if reports, _ := s.db.ListFoundReports(10); len(reports) != 2 || reports[0].Emailed || reports[1].Emailed {
+	if reports, _ := s.db.ListFoundReports(1, 10); len(reports) != 2 || reports[0].Emailed || reports[1].Emailed {
 		t.Fatalf("setup: %+v", reports)
 	}
 
@@ -340,7 +340,7 @@ func TestFoundMailDailyCap(t *testing.T) {
 		t.Fatalf("email sent beyond the daily limit: %s", msg.Data)
 	case <-time.After(400 * time.Millisecond):
 	}
-	if reports, _ := s.db.ListFoundReports(10); len(reports) != 2 {
+	if reports, _ := s.db.ListFoundReports(1, 10); len(reports) != 2 {
 		t.Errorf("stored %d reports, want 2", len(reports))
 	}
 }

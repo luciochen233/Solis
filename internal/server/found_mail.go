@@ -45,7 +45,7 @@ const (
 // kickFoundMail makes sure pending reports get emailed. It returns at once;
 // the work happens in the background and only one pump runs at a time.
 func (s *Server) kickFoundMail() {
-	if s.cfg.Found.NotifyTo == "" || !s.mailer.Configured() {
+	if !s.mailer.Configured() || !s.anyFoundNotifyTo() {
 		return
 	}
 	st := &s.foundMail
@@ -90,11 +90,12 @@ func (s *Server) flushFoundMail() time.Duration {
 		return foundMailRetryAfter
 	}
 
-	// Group by item, keeping the order in which items first appear.
+	// Group by item (and so by owner), keeping the order in which items
+	// first appear.
 	var order []string
 	groups := map[string][]db.FoundReport{}
 	for _, r := range reports {
-		key := r.Slug
+		key := fmt.Sprintf("%d/%s", r.UserID, r.Slug)
 		if _, seen := groups[key]; !seen {
 			order = append(order, key)
 		}
@@ -143,8 +144,14 @@ func (s *Server) flushFoundMail() time.Duration {
 			continue
 		}
 
+		// Every report of a group is about one item, so one owner: the
+		// mail goes to that owner's address and to nobody else.
+		to := s.foundNotifyTo(group[0].UserID)
+		if to == "" {
+			continue // this user gets no mail; the reports wait under Found Reports
+		}
 		subject, body, replyTo := foundEmail(group, s.cfg.Server.BaseURL)
-		if err := s.mailer.SendWithReplyTo(s.cfg.Found.NotifyTo, replyTo, subject, body); err != nil {
+		if err := s.mailer.SendWithReplyTo(to, replyTo, subject, body); err != nil {
 			log.Printf("found mail: sending %d report(s) for %s failed: %v (retrying in %s)", len(group), key, err, foundMailRetryAfter)
 			st.mu.Lock()
 			st.nextOK[key] = time.Now().Add(foundMailRetryAfter)
@@ -222,4 +229,18 @@ func writeFoundReport(b *strings.Builder, r *db.FoundReport) {
 		fmt.Fprintf(b, "IP map:       %s (approximate)\n", MapURL(r.IPLat.Float64, r.IPLon.Float64))
 	}
 	fmt.Fprintf(b, "Browser:      %s\n", orDash(r.UserAgent, "unknown"))
+}
+
+// anyFoundNotifyTo reports whether found reports go anywhere at all: the
+// global [found] notify_to or one user's own address.
+func (s *Server) anyFoundNotifyTo() bool {
+	if s.cfg.Found.NotifyTo != "" {
+		return true
+	}
+	for _, u := range s.cfg.Users {
+		if u.FoundNotifyTo != "" {
+			return true
+		}
+	}
+	return false
 }

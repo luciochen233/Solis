@@ -3,6 +3,7 @@ package server
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -25,17 +26,13 @@ const (
 	mcpMaxLimit     = 500
 )
 
-func (s *Server) handleMCPToolCall(w http.ResponseWriter, req mcpRequest) {
-	var params mcpToolCallParams
-	if err := json.Unmarshal(req.Params, &params); err != nil {
-		writeMCPError(w, req.ID, -32602, "Invalid tool call parameters")
-		return
-	}
-	if params.Arguments == nil {
-		params.Arguments = map[string]any{}
-	}
+// mcpToolHandler runs one tool for one user: uid is the caller, and the
+// tool reads and writes that user's data only.
+type mcpToolHandler func(uid int64, args map[string]any) (any, error)
 
-	handlers := map[string]func(map[string]any) (any, error){
+// mcpHandlers maps every tool name to its handler.
+func (s *Server) mcpHandlers() map[string]mcpToolHandler {
+	return map[string]mcpToolHandler{
 		"overview":        s.mcpOverview,
 		"list_items":      s.mcpListItems,
 		"get_item":        s.mcpGetItem,
@@ -56,7 +53,19 @@ func (s *Server) handleMCPToolCall(w http.ResponseWriter, req mcpRequest) {
 		"preview_item_label":  s.mcpPreviewItemLabel,
 		"print_item_label":    s.mcpPrintItemLabel,
 	}
-	handler, ok := handlers[params.Name]
+}
+
+func (s *Server) handleMCPToolCall(w http.ResponseWriter, req mcpRequest, user *db.User) {
+	var params mcpToolCallParams
+	if err := json.Unmarshal(req.Params, &params); err != nil {
+		writeMCPError(w, req.ID, -32602, "Invalid tool call parameters")
+		return
+	}
+	if params.Arguments == nil {
+		params.Arguments = map[string]any{}
+	}
+
+	handler, ok := s.mcpHandlers()[params.Name]
 	if !ok {
 		writeMCPError(w, req.ID, -32602, "Unknown tool: "+params.Name+". Call tools/list for the available tools.")
 		return
@@ -68,7 +77,7 @@ func (s *Server) handleMCPToolCall(w http.ResponseWriter, req mcpRequest) {
 
 	result, err := mcpCheckArguments(params.Name, params.Arguments)
 	if err == nil {
-		result, err = handler(params.Arguments)
+		result, err = handler(user.ID, params.Arguments)
 	}
 	if err != nil {
 		writeMCPResult(w, req.ID, map[string]any{
@@ -135,8 +144,8 @@ type mcpLocIndex struct {
 	paths map[int64]string
 }
 
-func (s *Server) mcpLocations() (*mcpLocIndex, error) {
-	locations, err := s.db.ListLocations(true)
+func (s *Server) mcpLocations(uid int64) (*mcpLocIndex, error) {
+	locations, err := s.db.ListLocations(uid, true)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list locations: %w", err)
 	}
@@ -280,7 +289,7 @@ func (idx *mcpLocIndex) describe(ids []int64) string {
 
 // locationArg reads a location from `nameKey` (name, path or id) or `idKey`.
 // found is false when neither argument was sent; a null clears the location.
-func (s *Server) locationArg(args map[string]any, nameKey, idKey string) (value sql.NullInt64, found bool, err error) {
+func (s *Server) locationArg(uid int64, args map[string]any, nameKey, idKey string) (value sql.NullInt64, found bool, err error) {
 	raw, ok := args[nameKey]
 	if !ok {
 		raw, ok = args[idKey]
@@ -291,7 +300,7 @@ func (s *Server) locationArg(args map[string]any, nameKey, idKey string) (value 
 	if raw == nil {
 		return sql.NullInt64{}, true, nil
 	}
-	idx, err := s.mcpLocations()
+	idx, err := s.mcpLocations(uid)
 	if err != nil {
 		return sql.NullInt64{}, true, err
 	}
@@ -307,7 +316,7 @@ func (s *Server) locationArg(args map[string]any, nameKey, idKey string) (value 
 // ---------------------------------------------------------------------------
 
 // tagIDsFromNames resolves tag names (or ids) to ids.
-func (s *Server) tagIDsFromNames(raw any, key string) ([]int64, error) {
+func (s *Server) tagIDsFromNames(uid int64, raw any, key string) ([]int64, error) {
 	values, ok := raw.([]any)
 	if !ok {
 		if single, isString := raw.(string); isString {
@@ -316,7 +325,7 @@ func (s *Server) tagIDsFromNames(raw any, key string) ([]int64, error) {
 			return nil, fmt.Errorf("%s must be an array of tag names", key)
 		}
 	}
-	tags, err := s.db.ListTags(false)
+	tags, err := s.db.ListTags(uid, false)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list tags: %w", err)
 	}
@@ -383,16 +392,16 @@ func normalizeStatus(value string) (string, error) {
 // Items
 // ---------------------------------------------------------------------------
 
-func (s *Server) mcpOverview(args map[string]any) (any, error) {
-	idx, err := s.mcpLocations()
+func (s *Server) mcpOverview(uid int64, args map[string]any) (any, error) {
+	idx, err := s.mcpLocations(uid)
 	if err != nil {
 		return nil, err
 	}
-	items, err := s.db.ListItems(false)
+	items, err := s.db.ListItems(uid, false)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list items: %w", err)
 	}
-	tags, err := s.db.ListTags(false)
+	tags, err := s.db.ListTags(uid, false)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list tags: %w", err)
 	}
@@ -454,17 +463,17 @@ func (s *Server) mcpOverview(args map[string]any) (any, error) {
 	}, nil
 }
 
-func (s *Server) mcpListItems(args map[string]any) (any, error) {
-	items, err := s.db.ListItems(boolArg(args, "show_removed", false))
+func (s *Server) mcpListItems(uid int64, args map[string]any) (any, error) {
+	items, err := s.db.ListItems(uid, boolArg(args, "show_removed", false))
 	if err != nil {
 		return nil, fmt.Errorf("failed to list items: %w", err)
 	}
-	idx, err := s.mcpLocations()
+	idx, err := s.mcpLocations(uid)
 	if err != nil {
 		return nil, err
 	}
 
-	location, filterLocation, err := s.locationArg(args, "location", "location_id")
+	location, filterLocation, err := s.locationArg(uid, args, "location", "location_id")
 	if err != nil {
 		return nil, err
 	}
@@ -482,7 +491,7 @@ func (s *Server) mcpListItems(args map[string]any) (any, error) {
 	var tagID int64
 	filterTag := false
 	if raw, ok := args["tag"]; ok && raw != nil {
-		ids, err := s.tagIDsFromNames([]any{raw}, "tag")
+		ids, err := s.tagIDsFromNames(uid, []any{raw}, "tag")
 		if err != nil {
 			return nil, err
 		}
@@ -585,12 +594,12 @@ func mcpItemMatches(item db.Item, idx *mcpLocIndex, terms []string) bool {
 	return true
 }
 
-func (s *Server) mcpGetItem(args map[string]any) (any, error) {
-	item, err := s.findItem(args)
+func (s *Server) mcpGetItem(uid int64, args map[string]any) (any, error) {
+	item, err := s.findItem(uid, args)
 	if err != nil {
 		return nil, err
 	}
-	idx, err := s.mcpLocations()
+	idx, err := s.mcpLocations(uid)
 	if err != nil {
 		return nil, err
 	}
@@ -599,12 +608,12 @@ func (s *Server) mcpGetItem(args map[string]any) (any, error) {
 
 // findItem looks an item up by id, by the short slug printed on its label, or
 // by name (exact first, then a unique partial match).
-func (s *Server) findItem(args map[string]any) (*db.Item, error) {
+func (s *Server) findItem(uid int64, args map[string]any) (*db.Item, error) {
 	if id, ok := int64Arg(args, "id"); ok {
 		if id <= 0 {
 			return nil, fmt.Errorf("id must be a positive integer")
 		}
-		item, err := s.db.GetItem(id)
+		item, err := s.db.GetItem(uid, id)
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("item id %d not found. Use list_items to search", id)
 		}
@@ -618,7 +627,7 @@ func (s *Server) findItem(args map[string]any) (*db.Item, error) {
 	if slugRef == "" && name == "" {
 		return nil, fmt.Errorf("give the item's id, slug or name")
 	}
-	items, err := s.db.ListItems(true)
+	items, err := s.db.ListItems(uid, true)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list items: %w", err)
 	}
@@ -664,27 +673,30 @@ func (s *Server) findItem(args map[string]any) (*db.Item, error) {
 	return nil, fmt.Errorf("%d items match %q: %s. Call again with the id", len(matches), name, strings.Join(options, ", "))
 }
 
-func (s *Server) mcpCreateItem(args map[string]any) (any, error) {
-	item, tagIDs, err := s.itemFromArgs(args, nil)
+func (s *Server) mcpCreateItem(uid int64, args map[string]any) (any, error) {
+	item, tagIDs, err := s.itemFromArgs(uid, args, nil)
 	if err != nil {
 		return nil, err
 	}
-	created, err := s.db.CreateItem(item, tagIDs)
+	created, err := s.db.CreateItem(uid, item, tagIDs)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, errMCPRefNotFound
+	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to create item: %w", err)
 	}
 	if created.LocationID.Valid {
-		s.syncItemShortlink(created.ID, created.LocationID.Int64)
+		s.syncItemShortlink(uid, created.ID, created.LocationID.Int64)
 	}
-	return s.mcpGetItem(map[string]any{"id": created.ID})
+	return s.mcpGetItem(uid, map[string]any{"id": created.ID})
 }
 
-func (s *Server) mcpUpdateItem(args map[string]any) (any, error) {
+func (s *Server) mcpUpdateItem(uid int64, args map[string]any) (any, error) {
 	id, ok := int64Arg(args, "id")
 	if !ok || id <= 0 {
 		return nil, fmt.Errorf("id is required. Find it with list_items or get_item")
 	}
-	existing, err := s.db.GetItem(id)
+	existing, err := s.db.GetItem(uid, id)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("item id %d not found. Use list_items to search", id)
@@ -692,21 +704,23 @@ func (s *Server) mcpUpdateItem(args map[string]any) (any, error) {
 		return nil, fmt.Errorf("failed to get item: %w", err)
 	}
 
-	item, tagIDs, err := s.itemFromArgs(args, existing)
+	item, tagIDs, err := s.itemFromArgs(uid, args, existing)
 	if err != nil {
 		return nil, err
 	}
 	item.ID = id
-	if err := s.db.UpdateItem(item, tagIDs); err != nil {
+	if err := s.db.UpdateItem(uid, item, tagIDs); errors.Is(err, sql.ErrNoRows) {
+		return nil, errMCPRefNotFound
+	} else if err != nil {
 		return nil, fmt.Errorf("failed to update item: %w", err)
 	}
 	if item.LocationID.Valid {
-		s.syncItemShortlink(item.ID, item.LocationID.Int64)
+		s.syncItemShortlink(uid, item.ID, item.LocationID.Int64)
 	}
-	return s.mcpGetItem(map[string]any{"id": id})
+	return s.mcpGetItem(uid, map[string]any{"id": id})
 }
 
-func (s *Server) mcpMoveItems(args map[string]any) (any, error) {
+func (s *Server) mcpMoveItems(uid int64, args map[string]any) (any, error) {
 	raw, ok := args["ids"]
 	if !ok {
 		return nil, fmt.Errorf("ids is required: the ids of the items to move")
@@ -715,7 +729,7 @@ func (s *Server) mcpMoveItems(args map[string]any) (any, error) {
 	if err != nil || len(ids) == 0 {
 		return nil, fmt.Errorf("ids must be a non-empty array of item ids")
 	}
-	location, found, err := s.locationArg(args, "location", "location_id")
+	location, found, err := s.locationArg(uid, args, "location", "location_id")
 	if err != nil {
 		return nil, err
 	}
@@ -726,17 +740,17 @@ func (s *Server) mcpMoveItems(args map[string]any) (any, error) {
 	moved := []int64{}
 	missing := []int64{}
 	for _, id := range ids {
-		if _, err := s.db.GetItem(id); err != nil {
+		if _, err := s.db.GetItem(uid, id); err != nil {
 			missing = append(missing, id)
 			continue
 		}
-		if err := s.db.MoveItemLocation(id, location.Int64); err != nil {
+		if err := s.db.MoveItemLocation(uid, id, location.Int64); err != nil {
 			return nil, fmt.Errorf("failed to move item %d: %w", id, err)
 		}
-		s.syncItemShortlink(id, location.Int64)
+		s.syncItemShortlink(uid, id, location.Int64)
 		moved = append(moved, id)
 	}
-	idx, err := s.mcpLocations()
+	idx, err := s.mcpLocations(uid)
 	if err != nil {
 		return nil, err
 	}
@@ -747,35 +761,39 @@ func (s *Server) mcpMoveItems(args map[string]any) (any, error) {
 	return result, nil
 }
 
-func (s *Server) mcpDeleteItem(args map[string]any) (any, error) {
+func (s *Server) mcpDeleteItem(uid int64, args map[string]any) (any, error) {
 	id, ok := int64Arg(args, "id")
 	if !ok || id <= 0 {
 		return nil, fmt.Errorf("id is required")
 	}
-	item, err := s.db.GetItem(id)
+	item, err := s.db.GetItem(uid, id)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("item id %d not found", id)
 		}
 		return nil, fmt.Errorf("failed to get item: %w", err)
 	}
-	return runLifecycle(args, id, item.Name, "item", s.db.SoftRemoveItem, s.db.ArchiveItem, s.db.RestoreItem, s.db.DeleteItem)
+	return runLifecycle(uid, args, id, item.Name, "item", s.db.SoftRemoveItem, s.db.ArchiveItem, s.db.RestoreItem, s.db.DeleteItem)
 }
 
+// errMCPRefNotFound is the answer when a location or tag id given to an item
+// does not exist (or is not the caller's, which is the same thing).
+var errMCPRefNotFound = errors.New("a location or tag given was not found. Use list_locations and list_tags to see them")
+
 // runLifecycle performs remove / archive / restore / permanent for any entity.
-func runLifecycle(args map[string]any, id int64, name, kind string, remove, archive, restore, permanent func(int64) error) (any, error) {
+func runLifecycle(uid int64, args map[string]any, id int64, name, kind string, remove, archive, restore, permanent func(uid, id int64) error) (any, error) {
 	action := strings.ToLower(strings.TrimSpace(stringArg(args, "action", "remove")))
 	var err error
 	var state string
 	switch action {
 	case "remove", "soft_remove":
-		action, state, err = "remove", "removed", remove(id)
+		action, state, err = "remove", "removed", remove(uid, id)
 	case "archive":
-		state, err = "archived", archive(id)
+		state, err = "archived", archive(uid, id)
 	case "restore":
-		state, err = "active", restore(id)
+		state, err = "active", restore(uid, id)
 	case "permanent", "delete":
-		action, state, err = "permanent", "deleted", permanent(id)
+		action, state, err = "permanent", "deleted", permanent(uid, id)
 	default:
 		return nil, fmt.Errorf("unsupported action %q. Use remove (reversible), archive, restore or permanent (cannot be undone)", action)
 	}
@@ -789,11 +807,11 @@ func runLifecycle(args map[string]any, id int64, name, kind string, remove, arch
 	return result, nil
 }
 
-func (s *Server) itemFromArgs(args map[string]any, existing *db.Item) (*db.Item, []int64, error) {
+func (s *Server) itemFromArgs(uid int64, args map[string]any, existing *db.Item) (*db.Item, []int64, error) {
 	item := &db.Item{
 		Quantity:   1,
 		Status:     "In Storage",
-		LocationID: sql.NullInt64{Int64: 1, Valid: true},
+		LocationID: sql.NullInt64{Int64: s.db.DefaultLocationID(uid), Valid: true},
 	}
 	tagIDs := []int64{}
 	if existing != nil {
@@ -836,7 +854,7 @@ func (s *Server) itemFromArgs(args map[string]any, existing *db.Item) (*db.Item,
 		item.Quantity = int(quantity)
 	}
 
-	if location, found, err := s.locationArg(args, "location", "location_id"); err != nil {
+	if location, found, err := s.locationArg(uid, args, "location", "location_id"); err != nil {
 		return nil, nil, err
 	} else if found {
 		item.LocationID = location
@@ -875,7 +893,7 @@ func (s *Server) itemFromArgs(args map[string]any, existing *db.Item) (*db.Item,
 
 	// Tags: "tags" (names) or "tag_ids" replace the set; add_tags / remove_tags adjust it.
 	if raw, ok := args["tags"]; ok {
-		if tagIDs, err = s.tagIDsFromNames(raw, "tags"); err != nil {
+		if tagIDs, err = s.tagIDsFromNames(uid, raw, "tags"); err != nil {
 			return nil, nil, err
 		}
 	} else if raw, ok := args["tag_ids"]; ok {
@@ -884,14 +902,14 @@ func (s *Server) itemFromArgs(args map[string]any, existing *db.Item) (*db.Item,
 		}
 	}
 	if raw, ok := args["add_tags"]; ok {
-		added, err := s.tagIDsFromNames(raw, "add_tags")
+		added, err := s.tagIDsFromNames(uid, raw, "add_tags")
 		if err != nil {
 			return nil, nil, err
 		}
 		tagIDs = append(tagIDs, added...)
 	}
 	if raw, ok := args["remove_tags"]; ok {
-		removed, err := s.tagIDsFromNames(raw, "remove_tags")
+		removed, err := s.tagIDsFromNames(uid, raw, "remove_tags")
 		if err != nil {
 			return nil, nil, err
 		}
@@ -931,13 +949,13 @@ func uniqueInt64(values []int64) []int64 {
 // Locations
 // ---------------------------------------------------------------------------
 
-func (s *Server) mcpListLocations(args map[string]any) (any, error) {
+func (s *Server) mcpListLocations(uid int64, args map[string]any) (any, error) {
 	showRemoved := boolArg(args, "show_removed", false)
-	idx, err := s.mcpLocations()
+	idx, err := s.mcpLocations(uid)
 	if err != nil {
 		return nil, err
 	}
-	items, err := s.db.ListItems(false)
+	items, err := s.db.ListItems(uid, false)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list items: %w", err)
 	}
@@ -966,28 +984,28 @@ func (s *Server) mcpListLocations(args map[string]any) (any, error) {
 	return response, nil
 }
 
-func (s *Server) mcpCreateLocation(args map[string]any) (any, error) {
+func (s *Server) mcpCreateLocation(uid int64, args map[string]any) (any, error) {
 	name := strings.TrimSpace(stringArg(args, "name", ""))
 	if name == "" {
 		return nil, fmt.Errorf("name is required")
 	}
-	parentID, _, err := s.locationArg(args, "parent", "parent_id")
+	parentID, _, err := s.locationArg(uid, args, "parent", "parent_id")
 	if err != nil {
 		return nil, fmt.Errorf("parent: %w", err)
 	}
-	loc, err := s.db.CreateLocation(name, stringArg(args, "description", ""), parentID, stringArg(args, "image_path", ""))
+	loc, err := s.db.CreateLocation(uid, name, stringArg(args, "description", ""), parentID, stringArg(args, "image_path", ""))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create location: %w", err)
 	}
-	return s.reloadMCPLocation(loc.ID)
+	return s.reloadMCPLocation(uid, loc.ID)
 }
 
-func (s *Server) mcpUpdateLocation(args map[string]any) (any, error) {
+func (s *Server) mcpUpdateLocation(uid int64, args map[string]any) (any, error) {
 	id, ok := int64Arg(args, "id")
 	if !ok || id <= 0 {
 		return nil, fmt.Errorf("id is required. Find it with list_locations")
 	}
-	loc, err := s.db.GetLocation(id)
+	loc, err := s.db.GetLocation(uid, id)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("location id %d not found. Use list_locations to see the locations", id)
@@ -1001,22 +1019,22 @@ func (s *Server) mcpUpdateLocation(args map[string]any) (any, error) {
 	description := stringArg(args, "description", loc.Description)
 	imagePath := stringArg(args, "image_path", loc.ImagePath)
 	parentID := loc.ParentID
-	if value, found, err := s.locationArg(args, "parent", "parent_id"); err != nil {
+	if value, found, err := s.locationArg(uid, args, "parent", "parent_id"); err != nil {
 		return nil, fmt.Errorf("parent: %w", err)
 	} else if found {
 		parentID = value
 	}
-	if parentID.Valid && s.isDescendantOf(id, parentID.Int64) {
+	if parentID.Valid && s.isDescendantOf(uid, id, parentID.Int64) {
 		return nil, fmt.Errorf("a location cannot be moved inside itself or one of its own sub-locations")
 	}
-	if err := s.db.UpdateLocation(id, name, description, parentID, imagePath); err != nil {
+	if err := s.db.UpdateLocation(uid, id, name, description, parentID, imagePath); err != nil {
 		return nil, fmt.Errorf("failed to update location: %w", err)
 	}
-	return s.reloadMCPLocation(id)
+	return s.reloadMCPLocation(uid, id)
 }
 
-func (s *Server) reloadMCPLocation(id int64) (any, error) {
-	idx, err := s.mcpLocations()
+func (s *Server) reloadMCPLocation(uid, id int64) (any, error) {
+	idx, err := s.mcpLocations(uid)
 	if err != nil {
 		return nil, err
 	}
@@ -1027,27 +1045,27 @@ func (s *Server) reloadMCPLocation(id int64) (any, error) {
 	return toMCPLocation(loc, idx), nil
 }
 
-func (s *Server) mcpDeleteLocation(args map[string]any) (any, error) {
+func (s *Server) mcpDeleteLocation(uid int64, args map[string]any) (any, error) {
 	id, ok := int64Arg(args, "id")
 	if !ok || id <= 0 {
 		return nil, fmt.Errorf("id is required")
 	}
-	loc, err := s.db.GetLocation(id)
+	loc, err := s.db.GetLocation(uid, id)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("location id %d not found", id)
 		}
 		return nil, fmt.Errorf("failed to get location: %w", err)
 	}
-	return runLifecycle(args, id, loc.Name, "location", s.db.SoftRemoveLocation, s.db.ArchiveLocation, s.db.RestoreLocation, s.db.DeleteLocation)
+	return runLifecycle(uid, args, id, loc.Name, "location", s.db.SoftRemoveLocation, s.db.ArchiveLocation, s.db.RestoreLocation, s.db.DeleteLocation)
 }
 
 // ---------------------------------------------------------------------------
 // Tags
 // ---------------------------------------------------------------------------
 
-func (s *Server) mcpListTags(args map[string]any) (any, error) {
-	tags, err := s.db.ListTags(boolArg(args, "show_removed", false))
+func (s *Server) mcpListTags(uid int64, args map[string]any) (any, error) {
+	tags, err := s.db.ListTags(uid, boolArg(args, "show_removed", false))
 	if err != nil {
 		return nil, fmt.Errorf("failed to list tags: %w", err)
 	}
@@ -1058,31 +1076,31 @@ func (s *Server) mcpListTags(args map[string]any) (any, error) {
 	return response, nil
 }
 
-func (s *Server) mcpCreateTag(args map[string]any) (any, error) {
+func (s *Server) mcpCreateTag(uid int64, args map[string]any) (any, error) {
 	name := strings.TrimSpace(stringArg(args, "name", ""))
 	if name == "" {
 		return nil, fmt.Errorf("name is required")
 	}
-	if existing, err := s.db.ListTags(true); err == nil {
+	if existing, err := s.db.ListTags(uid, true); err == nil {
 		for _, tag := range existing {
 			if strings.EqualFold(tag.Name, name) {
 				return nil, fmt.Errorf("a tag named %q already exists (id %d, %s)", tag.Name, tag.ID, tag.LifecycleState)
 			}
 		}
 	}
-	tag, err := s.db.CreateTag(name, stringArg(args, "color", ""), stringArg(args, "description", ""))
+	tag, err := s.db.CreateTag(uid, name, stringArg(args, "color", ""), stringArg(args, "description", ""))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create tag: %w", err)
 	}
 	return toMCPTag(*tag), nil
 }
 
-func (s *Server) mcpUpdateTag(args map[string]any) (any, error) {
+func (s *Server) mcpUpdateTag(uid int64, args map[string]any) (any, error) {
 	id, ok := int64Arg(args, "id")
 	if !ok || id <= 0 {
 		return nil, fmt.Errorf("id is required. Find it with list_tags")
 	}
-	tag, err := s.db.GetTag(id)
+	tag, err := s.db.GetTag(uid, id)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("tag id %d not found. Use list_tags to see the tags", id)
@@ -1095,29 +1113,29 @@ func (s *Server) mcpUpdateTag(args map[string]any) (any, error) {
 	if strings.TrimSpace(name) == "" {
 		return nil, fmt.Errorf("name cannot be empty")
 	}
-	if err := s.db.UpdateTag(id, name, color, description); err != nil {
+	if err := s.db.UpdateTag(uid, id, name, color, description); err != nil {
 		return nil, fmt.Errorf("failed to update tag: %w", err)
 	}
-	updated, err := s.db.GetTag(id)
+	updated, err := s.db.GetTag(uid, id)
 	if err != nil {
 		return nil, fmt.Errorf("failed to reload tag: %w", err)
 	}
 	return toMCPTag(*updated), nil
 }
 
-func (s *Server) mcpDeleteTag(args map[string]any) (any, error) {
+func (s *Server) mcpDeleteTag(uid int64, args map[string]any) (any, error) {
 	id, ok := int64Arg(args, "id")
 	if !ok || id <= 0 {
 		return nil, fmt.Errorf("id is required")
 	}
-	tag, err := s.db.GetTag(id)
+	tag, err := s.db.GetTag(uid, id)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("tag id %d not found", id)
 		}
 		return nil, fmt.Errorf("failed to get tag: %w", err)
 	}
-	return runLifecycle(args, id, tag.Name, "tag", s.db.SoftRemoveTag, s.db.ArchiveTag, s.db.RestoreTag, s.db.DeleteTag)
+	return runLifecycle(uid, args, id, tag.Name, "tag", s.db.SoftRemoveTag, s.db.ArchiveTag, s.db.RestoreTag, s.db.DeleteTag)
 }
 
 // ---------------------------------------------------------------------------

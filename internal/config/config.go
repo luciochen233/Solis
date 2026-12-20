@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -26,6 +27,75 @@ type Config struct {
 	SMTP       SMTPConfig       `toml:"smtp"`
 	Shortlinks ShortlinksConfig `toml:"shortlinks"`
 	Labels     LabelsConfig     `toml:"labels"`
+	// Users are the people with an inventory of their own ([[users]]). The
+	// first entry is the owner, who holds everything from before there were
+	// users. Without any entry Solis has one implicit owner, as it always had.
+	Users []UserConfig `toml:"users"`
+}
+
+// UserConfig is one [[users]] entry.
+type UserConfig struct {
+	// Email is how the user is recognised: their Cloudflare Access email.
+	Email string `toml:"email"`
+	// Name is shown in the admin pages (the email when empty).
+	Name string `toml:"name"`
+	// FoundContact and FoundNotifyTo replace [found] contact and notify_to
+	// for this user's items; empty means the [found] value.
+	FoundContact  string `toml:"found_contact"`
+	FoundNotifyTo string `toml:"found_notify_to"`
+	// MCPAPIKey is an MCP key of this user's own (optional). The shared
+	// [mcp] api_key always acts as the owner.
+	MCPAPIKey string `toml:"mcp_api_key"`
+}
+
+// MinUserMCPKeyLength is the shortest per-user MCP key accepted.
+const MinUserMCPKeyLength = 32
+
+var userEmailRe = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
+
+// validateUsers checks [[users]] and, where Cloudflare Access sign-in is set
+// up without its own email list, lets the users' emails be that list.
+func (c *Config) validateUsers() error {
+	seen := map[string]bool{}
+	keys := map[string]bool{}
+	for i := range c.Users {
+		u := &c.Users[i]
+		u.Email = strings.TrimSpace(u.Email)
+		where := fmt.Sprintf("users[%d]", i)
+		if !userEmailRe.MatchString(u.Email) {
+			return fmt.Errorf("%s: email must be an email address", where)
+		}
+		lower := strings.ToLower(u.Email)
+		if seen[lower] {
+			return fmt.Errorf("%s: %s is listed twice", where, u.Email)
+		}
+		seen[lower] = true
+		if u.FoundNotifyTo != "" && !userEmailRe.MatchString(strings.TrimSpace(u.FoundNotifyTo)) {
+			return fmt.Errorf("%s: found_notify_to must be an email address", where)
+		}
+		// Never echo a key, not even a wrong one.
+		if u.MCPAPIKey != "" {
+			if len(u.MCPAPIKey) < MinUserMCPKeyLength {
+				return fmt.Errorf("%s: mcp_api_key must be at least %d characters", where, MinUserMCPKeyLength)
+			}
+			if keys[u.MCPAPIKey] || u.MCPAPIKey == c.MCP.APIKey {
+				return fmt.Errorf("%s: mcp_api_key is used twice (each user needs a key of their own, different from [mcp] api_key)", where)
+			}
+			keys[u.MCPAPIKey] = true
+		}
+	}
+	if len(c.Users) > 0 {
+		emails := make([]string, len(c.Users))
+		for i, u := range c.Users {
+			emails[i] = u.Email
+		}
+		for _, access := range []*cfaccess.Config{&c.Admin.CloudflareAccess, &c.MCP.CloudflareAccess} {
+			if access.TeamDomain != "" && access.AUD != "" && len(access.Emails) == 0 {
+				access.Emails = emails
+			}
+		}
+	}
+	return nil
 }
 
 // LabelsConfig lists the label services Solis can print item labels on.
@@ -315,6 +385,9 @@ func Load(path string) (*Config, error) {
 	}
 
 	if err := cfg.Labels.validate(); err != nil {
+		return nil, err
+	}
+	if err := cfg.validateUsers(); err != nil {
 		return nil, err
 	}
 

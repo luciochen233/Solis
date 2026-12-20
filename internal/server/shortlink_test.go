@@ -81,7 +81,7 @@ func TestQRTargetUsesGlimmerForItems(t *testing.T) {
 	fake, client := newFakeGlimmer(t)
 	s.glimmer = client
 	_, slug := addItem(t, s, "Tripod")
-	link, _ := s.db.GetLinkBySlug(slug)
+	link, _ := s.db.GetLinkBySlug(1, slug)
 
 	got := s.qrTarget(context.Background(), link)
 	if got != "https://g.example/ga" {
@@ -99,7 +99,7 @@ func TestQRTargetUsesGlimmerForItems(t *testing.T) {
 func TestQRTargetBuiltinWhenNoProviderOrNotAnItem(t *testing.T) {
 	s := webTestServer(t, func(c *config.Config) { c.Server.BaseURL = "https://solis.example/" })
 	_, slug := addItem(t, s, "Lens cap")
-	link, _ := s.db.GetLinkBySlug(slug)
+	link, _ := s.db.GetLinkBySlug(1, slug)
 	if got := s.qrTarget(context.Background(), link); got != "https://solis.example/s/"+slug {
 		t.Errorf("no provider: %q, want the built-in short URL", got)
 	}
@@ -119,13 +119,13 @@ func TestQRTargetFallsBackWhenGlimmerFails(t *testing.T) {
 	fake, client := newFakeGlimmer(t)
 	s.glimmer = client
 	_, slug := addItem(t, s, "Flash")
-	link, _ := s.db.GetLinkBySlug(slug)
+	link, _ := s.db.GetLinkBySlug(1, slug)
 
 	fake.fail = true
 	if got := s.qrTarget(context.Background(), link); got != "https://solis.example/s/"+slug {
 		t.Errorf("while Glimmer fails: %q, want the built-in short URL", got)
 	}
-	if _, err := s.db.GetItemShortURL(link.ItemID.Int64); err == nil {
+	if _, err := s.db.GetItemShortURL(1, link.ItemID.Int64); err == nil {
 		t.Error("a failed attempt must not be remembered")
 	}
 	fake.fail = false
@@ -136,7 +136,7 @@ func TestQRTargetFallsBackWhenGlimmerFails(t *testing.T) {
 	// Wrong key: also falls back.
 	s.glimmer = shortlink.NewGlimmer(fake.baseURL, "wrong-key")
 	_, slug2 := addItem(t, s, "Strap")
-	link2, _ := s.db.GetLinkBySlug(slug2)
+	link2, _ := s.db.GetLinkBySlug(1, slug2)
 	if got := s.qrTarget(context.Background(), link2); got != "https://solis.example/s/"+slug2 {
 		t.Errorf("with a rejected key: %q, want the built-in short URL", got)
 	}
@@ -149,7 +149,7 @@ func TestQRTargetRepointsWhenBaseURLChanges(t *testing.T) {
 	fake, client := newFakeGlimmer(t)
 	s.glimmer = client
 	_, slug := addItem(t, s, "Battery")
-	link, _ := s.db.GetLinkBySlug(slug)
+	link, _ := s.db.GetLinkBySlug(1, slug)
 	first := s.qrTarget(context.Background(), link)
 
 	s.cfg.Server.BaseURL = "https://new.example"
@@ -166,18 +166,18 @@ func TestPermanentDeleteRemovesGlimmerLink(t *testing.T) {
 	fake, client := newFakeGlimmer(t)
 	s.glimmer = client
 	id, slug := addItem(t, s, "Old charger")
-	link, _ := s.db.GetLinkBySlug(slug)
+	link, _ := s.db.GetLinkBySlug(1, slug)
 	s.qrTarget(context.Background(), link)
 	if len(fake.links) != 1 {
 		t.Fatalf("setup: %v", fake.links)
 	}
 
-	s.dropExternalShortLink(id)
+	s.dropExternalShortLink(1, id)
 	if len(fake.links) != 0 {
 		t.Errorf("Glimmer link survived the item's deletion: %v", fake.links)
 	}
-	if _, err := s.db.GetItemShortURL(id); err == nil {
+	if _, err := s.db.GetItemShortURL(1, id); err == nil {
 		t.Error("stored short URL survived the item's deletion")
 	}
-	s.dropExternalShortLink(id) // nothing left: must be a no-op, not an error
+	s.dropExternalShortLink(1, id) // nothing left: must be a no-op, not an error
 }

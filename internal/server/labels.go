@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"Solis/internal/config"
@@ -195,10 +196,10 @@ func labelStyle(described *labelprint.Description, ref string) (string, error) {
 // encodes it compactly itself. long reports the built-in fallback while
 // Glimmer is configured. An item without a link gets a label without a code.
 func (s *Server) labelLink(ctx context.Context, item *db.Item) (link string, long bool) {
-	itemLink, err := s.db.GetLinkByItemID(item.ID)
+	itemLink, err := s.db.GetLinkByItemID(item.UserID, item.ID)
 	if err != nil {
-		s.syncItemShortlink(item.ID, item.LocationID.Int64)
-		if itemLink, err = s.db.GetLinkByItemID(item.ID); err != nil {
+		s.syncItemShortlink(item.UserID, item.ID, item.LocationID.Int64)
+		if itemLink, err = s.db.GetLinkByItemID(item.UserID, item.ID); err != nil {
 			return "", false
 		}
 	}
@@ -362,7 +363,7 @@ func (s *Server) labelOrderFromWeb(r *http.Request) (*labelOrder, string, error)
 	}
 	items := make([]labelItem, 0, len(req.Items))
 	for _, ref := range req.Items {
-		item, err := s.db.GetItem(ref.ID)
+		item, err := s.db.GetItem(uid(r), ref.ID)
 		if err != nil {
 			return nil, "", fmt.Errorf("item %d was not found", ref.ID)
 		}
@@ -406,6 +407,7 @@ func (s *Server) handleLabelPrint(w http.ResponseWriter, r *http.Request) {
 		writeLabelFailure(w, err)
 		return
 	}
+	s.labelJobs.add(uid(r), order.Target.ID, rendering.Jobs)
 	log.Printf("labels: %d label(s) x %d sent to %q, %d job(s)", len(order.Sent), order.Request.Copies, order.Target.ID, len(rendering.Jobs))
 	writeLabelJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "entries": order.Sent, "pages": rendering.Pages, "warnings": rendering.Warnings, "jobs": rendering.Jobs,
@@ -418,10 +420,60 @@ func (s *Server) handleLabelJob(w http.ResponseWriter, r *http.Request) {
 		writeLabelFailure(w, err)
 		return
 	}
-	job, err := target.client.Job(r.Context(), r.URL.Query().Get("id"))
+	// Only jobs this user started here can be followed: another user's job
+	// (or one this server never started) is unknown, answered without asking
+	// the service.
+	jobID := r.URL.Query().Get("id")
+	if !s.labelJobs.owns(uid(r), target.ID, jobID) {
+		writeLabelFailure(w, errLabelJobUnknown)
+		return
+	}
+	job, err := target.client.Job(r.Context(), jobID)
 	if err != nil {
 		writeLabelFailure(w, err)
 		return
 	}
 	writeLabelJSON(w, http.StatusOK, map[string]any{"ok": true, "job": job})
+}
+
+// errLabelJobUnknown answers a question about a job that is not the
+// asker's.
+var errLabelJobUnknown = errors.New("no such print job")
+
+// labelJobOwners remembers which user started which print job, so the
+// dialog's job polling (handleLabelJob) only ever shows a user their own.
+// It lives in memory: after a restart old jobs are simply unknown, which
+// only matters to a dialog that was open across the restart.
+type labelJobOwners struct {
+	mu    sync.Mutex
+	owner map[string]int64 // target + "/" + job id -> user id
+	order []string         // oldest first, to bound the map
+}
+
+const labelJobMemory = 2000
+
+func (o *labelJobOwners) add(uid int64, target string, jobs []labelprint.Job) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.owner == nil {
+		o.owner = map[string]int64{}
+	}
+	for _, job := range jobs {
+		key := target + "/" + job.ID
+		if _, known := o.owner[key]; !known {
+			o.order = append(o.order, key)
+		}
+		o.owner[key] = uid
+	}
+	for len(o.order) > labelJobMemory {
+		delete(o.owner, o.order[0])
+		o.order = o.order[1:]
+	}
+}
+
+func (o *labelJobOwners) owns(uid int64, target, jobID string) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	owner, ok := o.owner[target+"/"+jobID]
+	return ok && owner == uid
 }

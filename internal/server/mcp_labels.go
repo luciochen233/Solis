@@ -34,7 +34,7 @@ type mcpRich struct {
 	PNGs  []string // base64
 }
 
-func (s *Server) mcpListLabelPrinters(args map[string]any) (any, error) {
+func (s *Server) mcpListLabelPrinters(uid int64, args map[string]any) (any, error) {
 	if len(s.labels) == 0 {
 		return nil, errLabelsOff
 	}
@@ -66,7 +66,7 @@ func (s *Server) mcpListLabelPrinters(args map[string]any) (any, error) {
 
 // mcpLabelOrder resolves the arguments shared by preview_item_label and
 // print_item_label.
-func (s *Server) mcpLabelOrder(ctx context.Context, args map[string]any) (*labelOrder, error) {
+func (s *Server) mcpLabelOrder(ctx context.Context, uid int64, args map[string]any) (*labelOrder, error) {
 	target, err := s.labelTargetFor(stringArg(args, "printer", ""))
 	if err != nil {
 		return nil, err
@@ -84,14 +84,14 @@ func (s *Server) mcpLabelOrder(ctx context.Context, args map[string]any) (*label
 			return nil, fmt.Errorf("ids must be a non-empty array of item ids")
 		}
 		for _, id := range ids {
-			item, err := s.db.GetItem(id)
+			item, err := s.db.GetItem(uid, id)
 			if err != nil {
 				return nil, fmt.Errorf("item id %d not found; nothing was sent. Use list_items to search", id)
 			}
 			items = append(items, labelItem{Item: item, Note: note})
 		}
 	} else {
-		item, err := s.findItem(args)
+		item, err := s.findItem(uid, args)
 		if err != nil {
 			return nil, err
 		}
@@ -133,10 +133,10 @@ func mcpLabelResult(order *labelOrder, rendering *labelprint.Rendering) map[stri
 	return result
 }
 
-func (s *Server) mcpPreviewItemLabel(args map[string]any) (any, error) {
+func (s *Server) mcpPreviewItemLabel(uid int64, args map[string]any) (any, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), labelCallTimeout)
 	defer cancel()
-	order, err := s.mcpLabelOrder(ctx, args)
+	order, err := s.mcpLabelOrder(ctx, uid, args)
 	if err != nil {
 		return nil, err
 	}
@@ -158,10 +158,10 @@ func (s *Server) mcpPreviewItemLabel(args map[string]any) (any, error) {
 	return rich, nil
 }
 
-func (s *Server) mcpPrintItemLabel(args map[string]any) (any, error) {
+func (s *Server) mcpPrintItemLabel(uid int64, args map[string]any) (any, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), labelCallTimeout)
 	defer cancel()
-	order, err := s.mcpLabelOrder(ctx, args)
+	order, err := s.mcpLabelOrder(ctx, uid, args)
 	if err != nil {
 		return nil, err
 	}

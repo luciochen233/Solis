@@ -31,7 +31,8 @@ func (s *Server) handleQR(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	link, err := s.db.GetLinkBySlug(slug)
+	// Only the signed-in user's own links: another user's slug is "not found".
+	link, err := s.db.GetLinkBySlug(uid(r), strings.ToLower(slug))
 	if err != nil {
 		http.Error(w, "Slug not found", http.StatusNotFound)
 		return
@@ -67,8 +68,9 @@ func (s *Server) qrTarget(ctx context.Context, link *db.Link) string {
 		return builtin
 	}
 	itemID := link.ItemID.Int64
+	owner := link.UserID
 
-	known, err := s.db.GetItemShortURL(itemID)
+	known, err := s.db.GetItemShortURL(owner, itemID)
 	if err == nil && known.TargetURL == builtin {
 		return known.ShortURL
 	}
@@ -90,19 +92,19 @@ func (s *Server) qrTarget(ctx context.Context, link *db.Link) string {
 		log.Printf("glimmer short link for item %d: %v (using built-in link)", itemID, err)
 		return builtin
 	}
-	if err := s.db.SetItemShortURL(&db.ItemShortURL{ItemID: itemID, RemoteSlug: remote.Slug, ShortURL: remote.ShortURL, TargetURL: builtin}); err != nil {
+	if err := s.db.SetItemShortURL(owner, &db.ItemShortURL{ItemID: itemID, RemoteSlug: remote.Slug, ShortURL: remote.ShortURL, TargetURL: builtin}); err != nil {
 		log.Printf("glimmer short link for item %d: storing failed: %v", itemID, err)
 	}
 	return remote.ShortURL
 }
 
-// dropExternalShortLink removes an item's Glimmer short link, best effort,
-// before the item itself is deleted for good.
-func (s *Server) dropExternalShortLink(itemID int64) {
+// dropExternalShortLink removes the Glimmer short link of one of the user's
+// items, best effort, before the item itself is deleted for good.
+func (s *Server) dropExternalShortLink(uid, itemID int64) {
 	if s.glimmer == nil {
 		return
 	}
-	known, err := s.db.GetItemShortURL(itemID)
+	known, err := s.db.GetItemShortURL(uid, itemID)
 	if err != nil {
 		return
 	}
@@ -111,5 +113,5 @@ func (s *Server) dropExternalShortLink(itemID int64) {
 	if err := s.glimmer.Delete(ctx, known.RemoteSlug); err != nil {
 		log.Printf("glimmer short link for item %d: delete failed: %v", itemID, err)
 	}
-	_ = s.db.DeleteItemShortURL(itemID)
+	_ = s.db.DeleteItemShortURL(uid, itemID)
 }
