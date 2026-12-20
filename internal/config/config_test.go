@@ -113,3 +113,88 @@ func TestLabelTargetsAreValidated(t *testing.T) {
 		}
 	}
 }
+
+func TestUsersAreValidated(t *testing.T) {
+	load := func(body string) (*Config, error) {
+		path := filepath.Join(t.TempDir(), "config.toml")
+		if err := os.WriteFile(path, []byte("[admin]\npassword_hash = \"x\"\n[mcp]\napi_key = \"shared-key-shared-key-shared-key-1\"\n"+body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return Load(path)
+	}
+	keyA := strings.Repeat("a", MinUserMCPKeyLength)
+	keyB := strings.Repeat("b", MinUserMCPKeyLength)
+
+	cfg, err := load(`
+[[users]]
+email = " owner@example.com "
+name = "Owner"
+[[users]]
+email = "second@example.com"
+found_contact = "Call the second user"
+found_notify_to = "second@example.com"
+mcp_api_key = "` + keyB + `"
+`)
+	if err != nil {
+		t.Fatalf("valid users rejected: %v", err)
+	}
+	if len(cfg.Users) != 2 || cfg.Users[0].Email != "owner@example.com" || cfg.Users[1].MCPAPIKey != keyB {
+		t.Errorf("users: %+v", cfg.Users)
+	}
+	if cfg, err := load(""); err != nil || len(cfg.Users) != 0 {
+		t.Errorf("no users: %v %+v", err, cfg)
+	}
+
+	for name, body := range map[string]string{
+		"not an email":      "[[users]]\nemail = \"owner\"\n",
+		"no email":          "[[users]]\nname = \"x\"\n",
+		"twice":             "[[users]]\nemail = \"a@example.com\"\n[[users]]\nemail = \"A@example.com\"\n",
+		"bad notify":        "[[users]]\nemail = \"a@example.com\"\nfound_notify_to = \"nobody\"\n",
+		"short key":         "[[users]]\nemail = \"a@example.com\"\nmcp_api_key = \"short\"\n",
+		"shared key":        "[[users]]\nemail = \"a@example.com\"\nmcp_api_key = \"" + keyA + "\"\n[[users]]\nemail = \"b@example.com\"\nmcp_api_key = \"" + keyA + "\"\n",
+		"same as [mcp] key": "[[users]]\nemail = \"a@example.com\"\nmcp_api_key = \"shared-key-shared-key-shared-key-1\"\n",
+	} {
+		_, err := load(body)
+		if err == nil {
+			t.Errorf("%s: expected an error", name)
+			continue
+		}
+		if strings.Contains(err.Error(), keyA) || strings.Contains(err.Error(), "shared-key") || strings.Contains(err.Error(), "short\"") {
+			t.Errorf("%s: the error shows a key: %v", name, err)
+		}
+	}
+}
+
+// With users and an Access application that names no emails, the users'
+// emails are the allowlist; a list given in the config is kept as it is.
+func TestUsersFillEmptyAccessAllowlists(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	body := `
+[admin]
+password_hash = "x"
+[admin.cloudflare_access]
+team_domain = "team.cloudflareaccess.com"
+aud = "aud-admin"
+[mcp.cloudflare_access]
+team_domain = "team.cloudflareaccess.com"
+aud = "aud-mcp"
+emails = ["only@example.com"]
+[[users]]
+email = "owner@example.com"
+[[users]]
+email = "second@example.com"
+`
+	if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(cfg.Admin.CloudflareAccess.Emails, ","); got != "owner@example.com,second@example.com" {
+		t.Errorf("admin allowlist = %q", got)
+	}
+	if got := strings.Join(cfg.MCP.CloudflareAccess.Emails, ","); got != "only@example.com" {
+		t.Errorf("mcp allowlist = %q, want the configured one kept", got)
+	}
+}

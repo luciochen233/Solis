@@ -18,7 +18,6 @@ import (
 	"syscall"
 	"time"
 
-	"Solis/internal/cfaccess"
 	"Solis/internal/config"
 	"Solis/internal/db"
 	"Solis/internal/httpguard"
@@ -31,7 +30,8 @@ type Server struct {
 	cfg      *config.Config
 	db       *db.DB
 	sessions *sessionStore
-	access   *cfaccess.Verifier
+	// access checks Access tokens on /admin; nil when not configured.
+	access accessChecker
 	// mcpAccess checks Access tokens on /mcp; nil when not configured.
 	mcpAccess accessChecker
 	// authLimiter throttles credential attempts (admin login, MCP basic auth)
@@ -86,7 +86,7 @@ func New(cfg *config.Config, database *db.DB) *Server {
 		glimmer:     glimmer,
 		labels:      newLabelTargets(cfg.Labels),
 		cfg:         cfg,
-		access:      cfaccess.New(cfg.Admin.CloudflareAccess),
+		access:      newAccessChecker(cfg.Admin.CloudflareAccess),
 		mcpAccess:   newAccessChecker(cfg.MCP.CloudflareAccess),
 		db:          database,
 		sessions:    newSessionStore(ttl),
@@ -155,7 +155,80 @@ func (s *Server) Start() error {
 		return fmt.Errorf("creating upload directory: %w", err)
 	}
 
-	mux := http.NewServeMux()
+	mux := s.routes()
+
+	// Middleware chain (outermost first):
+	//   LimitConcurrency — cap in-flight requests
+	//   LimitBody        — 1 MB cap on ordinary POST bodies (uploads: limitUpload)
+	//   lowercasePath    — normalise case for QR URLs
+	//   securityHeaders  — CSP + hardening headers
+	//   CrossOriginGuard — reject cross-origin state-changing browser requests
+	const maxBodyBytes = 1 << 20
+	handler := httpguard.LimitConcurrency(s.cfg.Server.MaxConcurrent,
+		httpguard.LimitBody(maxBodyBytes, isUploadRoute,
+			lowercasePath(s.securityHeaders(
+				httpguard.CrossOriginGuard(s.cfg.Server.BaseURL, mux)))))
+
+	// Empty host = all interfaces. Behind a reverse proxy set server.host to
+	// 127.0.0.1 so the app (and its trust in X-Forwarded-For) is only
+	// reachable through the proxy.
+	addr := net.JoinHostPort(s.cfg.Server.Host, strconv.Itoa(s.cfg.Server.Port))
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadTimeout:       s.cfg.Server.ReadTimeoutDuration(),
+		ReadHeaderTimeout: 5 * time.Second,
+		WriteTimeout:      s.cfg.Server.WriteTimeoutDuration(),
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 16, // 64 KB
+	}
+
+	log.Printf("Solis listening on %s (Base URL: %s)", addr, s.cfg.Server.BaseURL)
+
+	// Graceful shutdown: on SIGINT/SIGTERM stop accepting connections and let
+	// in-flight requests drain, so the deferred database close in main runs
+	// instead of the process being killed mid-write.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	errCh := make(chan error, 1)
+	go func() { errCh <- srv.ListenAndServe() }()
+
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+		log.Printf("Shutting down...")
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, context.DeadlineExceeded) {
+			return err
+		}
+		return nil
+	}
+}
+
+// routeMux is an http.ServeMux that remembers its patterns, so a test can
+// go through every route (multiuser_test.go checks each one keeps users
+// apart, and fails for a route it has no case for).
+type routeMux struct {
+	*http.ServeMux
+	patterns []string
+}
+
+func (m *routeMux) Handle(pattern string, handler http.Handler) {
+	m.patterns = append(m.patterns, pattern)
+	m.ServeMux.Handle(pattern, handler)
+}
+
+func (m *routeMux) HandleFunc(pattern string, handler func(http.ResponseWriter, *http.Request)) {
+	m.patterns = append(m.patterns, pattern)
+	m.ServeMux.HandleFunc(pattern, handler)
+}
+
+// routes registers every route of the app.
+func (s *Server) routes() *routeMux {
+	mux := &routeMux{ServeMux: http.NewServeMux()}
 
 	// 1. Embedded static files
 	staticSub, _ := fs.Sub(staticFS, "static")
@@ -260,55 +333,7 @@ func (s *Server) Start() error {
 	mux.HandleFunc("POST /admin/items/move", s.requireAuth(s.requireCSRF(s.handleItemMove)))
 	mux.HandleFunc("POST /admin/locations/move", s.requireAuth(s.requireCSRF(s.handleLocationMove)))
 
-	// Middleware chain (outermost first):
-	//   LimitConcurrency — cap in-flight requests
-	//   LimitBody        — 1 MB cap on ordinary POST bodies (uploads: limitUpload)
-	//   lowercasePath    — normalise case for QR URLs
-	//   securityHeaders  — CSP + hardening headers
-	//   CrossOriginGuard — reject cross-origin state-changing browser requests
-	const maxBodyBytes = 1 << 20
-	handler := httpguard.LimitConcurrency(s.cfg.Server.MaxConcurrent,
-		httpguard.LimitBody(maxBodyBytes, isUploadRoute,
-			lowercasePath(s.securityHeaders(
-				httpguard.CrossOriginGuard(s.cfg.Server.BaseURL, mux)))))
-
-	// Empty host = all interfaces. Behind a reverse proxy set server.host to
-	// 127.0.0.1 so the app (and its trust in X-Forwarded-For) is only
-	// reachable through the proxy.
-	addr := net.JoinHostPort(s.cfg.Server.Host, strconv.Itoa(s.cfg.Server.Port))
-	srv := &http.Server{
-		Addr:              addr,
-		Handler:           handler,
-		ReadTimeout:       s.cfg.Server.ReadTimeoutDuration(),
-		ReadHeaderTimeout: 5 * time.Second,
-		WriteTimeout:      s.cfg.Server.WriteTimeoutDuration(),
-		IdleTimeout:       60 * time.Second,
-		MaxHeaderBytes:    1 << 16, // 64 KB
-	}
-
-	log.Printf("Solis listening on %s (Base URL: %s)", addr, s.cfg.Server.BaseURL)
-
-	// Graceful shutdown: on SIGINT/SIGTERM stop accepting connections and let
-	// in-flight requests drain, so the deferred database close in main runs
-	// instead of the process being killed mid-write.
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
-	errCh := make(chan error, 1)
-	go func() { errCh <- srv.ListenAndServe() }()
-
-	select {
-	case err := <-errCh:
-		return err
-	case <-ctx.Done():
-		log.Printf("Shutting down...")
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, context.DeadlineExceeded) {
-			return err
-		}
-		return nil
-	}
+	return mux
 }
 
 // handleServeUploads serving local photos/receipts safely
