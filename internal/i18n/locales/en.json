@@ -16,6 +16,7 @@
   "nav.sign_out": "Sign Out",
   "nav.admin_login": "Admin Login",
   "nav.menu": "Menu",
+  "nav.signed_in_as": "Signed in as",
 
   "common.cancel": "Cancel",
   "common.save": "Save Changes",

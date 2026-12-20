@@ -16,6 +16,7 @@
   "nav.sign_out": "退出登录",
   "nav.admin_login": "管理员登录",
   "nav.menu": "菜单",
+  "nav.signed_in_as": "当前用户",
 
   "common.cancel": "取消",
   "common.save": "保存更改",
