@@ -312,7 +312,6 @@ func (s *Server) routes() *routeMux {
 		mux.HandleFunc("POST /admin/labels/preview", s.requireAuth(s.requireCSRF(s.labelDeadline(s.handleLabelPreview))))
 		mux.HandleFunc("POST /admin/labels/print", s.requireAuth(s.requireCSRF(s.labelDeadline(s.handleLabelPrint))))
 		mux.HandleFunc("GET /admin/labels/job", s.requireAuth(s.labelDeadline(s.handleLabelJob)))
-		mux.HandleFunc("GET /admin/labels/sticker/{id}", s.requireAuth(s.labelDeadline(s.handleLabelSticker)))
 	}
 
 	// 10b. Found-item reports: public submit, admin list

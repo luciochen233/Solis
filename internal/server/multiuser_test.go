@@ -602,14 +602,6 @@ func routeCases() map[string]func(e *isoEnv) {
 			}, id(e.aItem), id(missingID))
 			e.noServiceCalls("preview", calls)
 		},
-		"GET /admin/labels/sticker/{id}": func(e *isoEnv) {
-			calls := len(e.service.Calls())
-			e.sameAsMissing("label sticker of A's item", e.byID(http.MethodGet, "/admin/labels/sticker/{id}", nil), id(e.aItem), id(missingID))
-			e.noServiceCalls("label sticker", calls)
-			if rec := e.get(e.bCookie, "/admin/labels/sticker/"+id(e.bItem)); rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/png" {
-				e.t.Errorf("B's own label sticker: %d %q", rec.Code, rec.Header().Get("Content-Type"))
-			}
-		},
 		"POST /admin/labels/print": func(e *isoEnv) {
 			calls := len(e.service.Calls())
 			e.sameAsMissing("print A's item", func(ref string) *httptest.ResponseRecorder {

@@ -472,11 +472,4 @@
         refresh(); // a reload may bring ticked boxes back
     }
 
-    // The label card on an item's page: hidden when the service cannot draw it.
-    Array.prototype.forEach.call(document.querySelectorAll('[data-label-sticker]'), function (img) {
-        var card = img.closest('[data-label-card]');
-        function failed() { if (card) card.hidden = true; }
-        if (img.complete && img.naturalWidth === 0) failed();
-        else img.addEventListener('error', failed);
-    });
 })();
