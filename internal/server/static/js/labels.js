@@ -278,11 +278,16 @@
         el.onPage.textContent = state.items.length > 1 && names.length ? say('on_page', { names: names.join(', ') }) : '';
     }
 
-    // How many stickers one page is: the printer's paper says how many labels
-    // a cut holds; a page that does not split evenly is shown as one.
+    // How many stickers one page is shown as: the printer's paper says how many
+    // labels a cut holds. A style that puts one item on the whole strip (its
+    // entriesPerPage is fewer than that, e.g. "Big label") is one piece, and so
+    // is a page that does not split evenly.
     function stickersOn(page) {
-        var printer = (state.service && state.service.printer) || {};
+        var service = state.service || {};
+        var printer = service.printer || {};
         var n = (printer.paper && printer.paper.labelsPerPage) || 1;
+        var style = (service.styles || []).filter(function (s) { return s.id === page.style; })[0];
+        if (style && style.entriesPerPage && style.entriesPerPage < n) return 1;
         return n > 1 && page.px[1] % n === 0 ? n : 1;
     }
 
