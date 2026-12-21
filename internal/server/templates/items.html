@@ -46,7 +46,7 @@
                 <div class="form-group">
                     <label for="public_note" class="form-label">{{T "items.edit.public_note"}}</label>
                     <input type="text" id="public_note" name="public_note" class="form-control" maxlength="300" placeholder="{{T "items.edit.public_note_placeholder"}}" value="{{if .EditingItem}}{{.EditingItem.PublicNote}}{{end}}">
-                    <small style="color: var(--color-text-light);">{{T "items.edit.public_note_help"}}</small>
+                    <small style="color: var(--color-text-muted);">{{T "items.edit.public_note_help"}}</small>
                 </div>
 
                 <div class="form-grid form-grid--3">
@@ -87,7 +87,7 @@
                             {{range .Tags}}
                                 <label style="display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; font-weight: 500; cursor: pointer;">
                                     <input type="checkbox" name="tag_ids" value="{{.ID}}" data-tag-name="{{.Name}}" {{if hasTag $.EditingItem.Tags .ID}}checked{{end}}>
-                                    <span class="tag-pill" style="background-color: {{.Color}};">{{.Name}}</span>
+                                    <span class="tag-pill" style="background-color: {{.Color}}; color: {{inkFor .Color}};">{{.Name}}</span>
                                 </label>
                             {{end}}
                         </div>
@@ -191,7 +191,7 @@
             <!-- Back Button Navigation -->
             <div style="margin-bottom: 2rem; display: none;" id="wizard-back-wrapper">
                 <button type="button" class="btn btn-secondary" id="btn-wizard-back" style="padding: 0.5rem 1rem; font-size: 0.85rem; border-radius: var(--radius-sm);">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width: 14px; height: 14px;">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width: 14px; height: 14px;">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
                     </svg>
                     {{T "wizard.back"}}
@@ -242,7 +242,7 @@
                 gap: 0.5rem;
                 position: relative;
                 z-index: 10;
-                transition: all 0.3s ease;
+                transition: color 120ms var(--ease), background-color 120ms var(--ease), border-color 120ms var(--ease);
             }
 
             .wizard-step .step-num {
@@ -255,16 +255,16 @@
                 align-items: center;
                 justify-content: center;
                 font-weight: 700;
-                color: var(--color-text-light);
+                color: var(--color-text-muted);
                 font-size: 0.95rem;
-                transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+                transition: color 120ms var(--ease), background-color 120ms var(--ease), border-color 120ms var(--ease);
             }
 
             .wizard-step .step-label {
                 font-size: 0.85rem;
                 font-weight: 600;
-                color: var(--color-text-light);
-                transition: all 0.3s ease;
+                color: var(--color-text-muted);
+                transition: color 120ms var(--ease), background-color 120ms var(--ease), border-color 120ms var(--ease);
             }
 
             .wizard-step.active .step-num {
@@ -296,7 +296,7 @@
                 background-color: var(--color-border);
                 margin: 0 -0.5rem;
                 transform: translateY(-13px);
-                transition: background-color 0.3s ease;
+                transition: background-color 120ms var(--ease);
             }
 
             .wizard-line.completed {
@@ -309,7 +309,7 @@
 
             .wizard-screen {
                 display: none;
-                animation: wizardFadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+                animation: wizardFadeIn 240ms var(--ease);
             }
 
             .wizard-screen.active {
@@ -319,7 +319,7 @@
             @keyframes wizardFadeIn {
                 from {
                     opacity: 0;
-                    transform: translateY(8px);
+                    transform: translateY(4px);
                 }
                 to {
                     opacity: 1;
@@ -353,35 +353,28 @@
                 justify-content: center;
                 padding: 1.5rem 1rem;
                 cursor: pointer;
-                transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+                transition: var(--transition-fast);
                 box-shadow: var(--shadow-sm);
                 text-align: center;
             }
 
             .category-card:hover {
-                transform: translateY(-4px);
                 box-shadow: var(--shadow-lg);
-                border-color: var(--cat-color);
-                background-color: var(--cat-color-bg);
+                border-color: var(--color-border-warm);
             }
 
             .category-badge {
                 width: 48px;
                 height: 48px;
                 border-radius: var(--radius-md);
-                background-color: var(--cat-color-badge-bg);
+                background-color: var(--cat-color);
                 display: flex;
                 align-items: center;
                 justify-content: center;
                 font-size: 1.4rem;
                 font-weight: 700;
-                color: var(--cat-color);
+                color: var(--cat-ink);
                 margin-bottom: 1rem;
-                transition: transform 0.2s ease;
-            }
-
-            .category-card:hover .category-badge {
-                transform: scale(1.1);
             }
 
             .category-name {
@@ -406,7 +399,7 @@
                 font-weight: 600;
                 color: var(--color-text-main);
                 cursor: pointer;
-                transition: all 0.2s ease;
+                transition: var(--transition-fast);
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
@@ -417,18 +410,16 @@
                 border-color: var(--color-brand-primary);
                 background-color: var(--color-brand-light);
                 color: var(--color-brand-primary);
-                transform: translateX(2px);
             }
 
             .pill-button svg {
                 width: 16px;
                 height: 16px;
-                color: var(--color-text-light);
-                transition: transform 0.2s ease, color 0.2s ease;
+                color: var(--color-text-muted);
+                transition: color 120ms var(--ease);
             }
 
             .pill-button:hover svg {
-                transform: translateX(3px);
                 color: var(--color-brand-primary);
             }
 
@@ -480,19 +471,18 @@
                     categoryGrid.innerHTML = '';
 
                     catalog.forEach(cat => {
-                        // Create beautiful HSL tints using the custom category color
+                        // Category colours come from the brand tag list (catalog.json);
+                        // the badge letter is graphite or paper, whichever passes 4.5:1.
                         const color = cat.color || '#8A94A6';
-
-                        // Simple helper to convert HEX to RGBA / transparent tint
-                        const r = parseInt(color.slice(1, 3), 16);
-                        const g = parseInt(color.slice(3, 5), 16);
-                        const b = parseInt(color.slice(5, 7), 16);
+                        const lin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+                        const lum = 0.2126 * lin(parseInt(color.slice(1, 3), 16)) + 0.7152 * lin(parseInt(color.slice(3, 5), 16)) + 0.0722 * lin(parseInt(color.slice(5, 7), 16));
+                        // paper #F3F1EC has luminance 0.88, graphite #111114 0.0057
+                        const ink = (0.93 / (lum + 0.05)) > ((lum + 0.05) / 0.0557) ? '#F3F1EC' : '#111114';
 
                         const card = document.createElement('div');
                         card.className = 'category-card';
                         card.style.setProperty('--cat-color', color);
-                        card.style.setProperty('--cat-color-bg', `rgba(${r}, ${g}, ${b}, 0.04)`);
-                        card.style.setProperty('--cat-color-badge-bg', `rgba(${r}, ${g}, ${b}, 0.1)`);
+                        card.style.setProperty('--cat-ink', ink);
 
                         // Pick beautiful stylized icon or stylized letter badge
                         const initial = cat.name.charAt(0);
@@ -562,7 +552,7 @@
                         btn.className = 'pill-button';
                         btn.innerHTML = `
                             <span>${item.name}</span>
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
                             </svg>
                         `;
@@ -580,7 +570,7 @@
                     otherBtn.className = 'pill-button other-pill';
                     otherBtn.innerHTML = `
                         <span>${__t.otherItem}</span>
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
                         </svg>
                     `;
@@ -624,7 +614,7 @@
                         btn.className = 'pill-button';
                         btn.innerHTML = `
                             <span>${brand}</span>
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                             </svg>
                         `;
@@ -642,7 +632,7 @@
                     otherBtn.className = 'pill-button other-pill';
                     otherBtn.innerHTML = `
                         <span>${__t.otherBrand}</span>
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
                         </svg>
                     `;
@@ -744,7 +734,7 @@
     <!-- ================== ASSET VIEW DETAILS MODE ================== -->
     <div class="page-header">
         <div class="page-title">
-            <span style="color: var(--color-text-light); font-size: 0.85rem; font-weight: 600; text-transform: uppercase;">{{T "items.detail.title"}}</span>
+            <span style="color: var(--color-text-muted); font-size: 0.85rem; font-weight: 600; text-transform: uppercase;">{{T "items.detail.title"}}</span>
             <h1 style="margin-top: 0.15rem;">{{.Item.Name}}</h1>
             {{if .Item.Birthday.Valid}}
             <div class="birthday-badge">
@@ -799,7 +789,7 @@
                     {{if .IsAuthenticated}}
                     <div class="tag-list">
                         {{range .Item.Tags}}
-                            <a href="/admin?tag={{.ID}}" style="text-decoration: none;"><span class="tag-pill" style="background-color: {{.Color}};">{{.Name}}</span></a>
+                            <a href="/admin?tag={{.ID}}" style="text-decoration: none;"><span class="tag-pill" style="background-color: {{.Color}}; color: {{inkFor .Color}};">{{.Name}}</span></a>
                         {{end}}
                     </div>
                     {{end}}
@@ -813,11 +803,11 @@
                 {{if .IsAuthenticated}}
                 <div class="form-grid form-grid--2" style="border-top: 1px solid var(--color-border); padding-top: 1.5rem;">
                     <div>
-                        <span style="font-size: 0.85rem; color: var(--color-text-light); text-transform: uppercase; font-weight: 600; display: block;">{{T "items.detail.model_number"}}</span>
+                        <span style="font-size: 0.85rem; color: var(--color-text-muted); text-transform: uppercase; font-weight: 600; display: block;">{{T "items.detail.model_number"}}</span>
                         <span style="font-weight: 500; font-size: 1.05rem;">{{if .Item.ModelNumber}}{{.Item.ModelNumber}}{{else}}--{{end}}</span>
                     </div>
                     <div>
-                        <span style="font-size: 0.85rem; color: var(--color-text-light); text-transform: uppercase; font-weight: 600; display: block;">{{T "items.detail.serial_number"}}</span>
+                        <span style="font-size: 0.85rem; color: var(--color-text-muted); text-transform: uppercase; font-weight: 600; display: block;">{{T "items.detail.serial_number"}}</span>
                         <span style="font-weight: 500; font-size: 1.05rem; font-family: var(--font-mono);">{{if .Item.SerialNumber}}{{.Item.SerialNumber}}{{else}}--{{end}}</span>
                     </div>
                 </div>
@@ -882,7 +872,7 @@
                         </table>
                     </div>
                 {{else}}
-                    <p style="color: var(--color-text-light); font-size: 0.95rem; font-style: italic;">{{T "items.detail.no_custom"}}</p>
+                    <p style="color: var(--color-text-muted); font-size: 0.95rem;">{{T "items.detail.no_custom"}}</p>
                 {{end}}
             </div>
             {{end}}
@@ -904,7 +894,7 @@
                 {{if .Item.ShortSlug}}
                 <a href="/admin/qr/{{.Item.ShortSlug}}" download="{{.Item.Name}}_QR.png" class="btn btn-secondary" style="width: 100%; font-size: 0.85rem;">{{T "items.detail.download_qr"}}</a>
                 {{else}}
-                <span style="color: var(--color-text-light); font-size: 0.85rem;">{{T "items.detail.no_short_url"}}</span>
+                <span style="color: var(--color-text-muted); font-size: 0.85rem;">{{T "items.detail.no_short_url"}}</span>
                 {{end}}
             </div>
             <script src="/static/js/labelface.js?v=3" defer></script>
@@ -914,40 +904,40 @@
                 <h4 style="font-weight: 700; color: var(--color-text-muted); font-size: 1.05rem; border-bottom: 1px solid var(--color-border); padding-bottom: 0.5rem; margin-bottom: 0.25rem;">{{T "items.detail.purchase_context"}}</h4>
 
                 <div>
-                    <span style="font-size: 0.75rem; color: var(--color-text-light); text-transform: uppercase; font-weight: 600; display: block;">{{T "items.detail.purchase_price"}}</span>
+                    <span style="font-size: 0.75rem; color: var(--color-text-muted); text-transform: uppercase; font-weight: 600; display: block;">{{T "items.detail.purchase_price"}}</span>
                     <span style="font-weight: 700; font-size: 1.35rem; color: var(--color-brand-primary);">
                         {{if .Item.PurchasePrice.Valid}}{{formatPrice .Item.PurchasePrice}}{{else}}--{{end}}
                     </span>
                 </div>
 
                 <div>
-                    <span style="font-size: 0.75rem; color: var(--color-text-light); text-transform: uppercase; font-weight: 600; display: block;">{{T "items.detail.supplier"}}</span>
+                    <span style="font-size: 0.75rem; color: var(--color-text-muted); text-transform: uppercase; font-weight: 600; display: block;">{{T "items.detail.supplier"}}</span>
                     <span style="font-weight: 600; font-size: 1rem;">
                         {{if .Item.Supplier}}{{.Item.Supplier}}{{else}}--{{end}}
                     </span>
                 </div>
 
                 <div>
-                    <span style="font-size: 0.75rem; color: var(--color-text-light); text-transform: uppercase; font-weight: 600; display: block;">{{T "items.detail.purchase_date"}}</span>
+                    <span style="font-size: 0.75rem; color: var(--color-text-muted); text-transform: uppercase; font-weight: 600; display: block;">{{T "items.detail.purchase_date"}}</span>
                     <span style="font-weight: 600; font-size: 1rem;">
                         {{if .Item.PurchaseDate.Valid}}{{formatDate .Item.PurchaseDate}}{{else}}--{{end}}
                     </span>
                 </div>
 
                 <div>
-                    <span style="font-size: 0.75rem; color: var(--color-text-light); text-transform: uppercase; font-weight: 600; display: block;">{{T "items.detail.warranty_period"}}</span>
+                    <span style="font-size: 0.75rem; color: var(--color-text-muted); text-transform: uppercase; font-weight: 600; display: block;">{{T "items.detail.warranty_period"}}</span>
                     <span style="font-weight: 600; font-size: 1rem;">
                         {{if .Item.WarrantyMonths.Valid}}{{.Item.WarrantyMonths.Int64}} {{T "items.detail.months"}}{{else}}--{{end}}
                     </span>
                 </div>
 
                 <div>
-                    <span style="font-size: 0.75rem; color: var(--color-text-light); text-transform: uppercase; font-weight: 600; display: block;">{{T "items.detail.assigned_location"}}</span>
+                    <span style="font-size: 0.75rem; color: var(--color-text-muted); text-transform: uppercase; font-weight: 600; display: block;">{{T "items.detail.assigned_location"}}</span>
                     <span style="font-weight: 600; font-size: 1rem;">
                         {{if .Item.LocationName.Valid}}
                             <a href="/{{.Item.LocationSlug.String}}" style="color: var(--color-brand-primary); text-decoration: none;">{{.Item.LocationName.String}}</a>
                         {{else}}
-                            <span style="color: var(--color-text-light); font-style: italic; font-weight: 500;">{{T "common.unassigned"}}</span>
+                            <span style="color: var(--color-text-muted); font-weight: 500;">{{T "common.unassigned"}}</span>
                         {{end}}
                     </span>
                 </div>
@@ -972,7 +962,7 @@
             </button>
             {{end}}
             <a href="/admin/items/new" class="btn btn-primary">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width: 18px; height: 18px;">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width: 18px; height: 18px;">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
                 </svg>
                 {{T "items.add"}}
@@ -983,7 +973,7 @@
     <!-- Search & Filters -->
     <form action="/admin" method="GET" class="filter-bar">
         <div class="search-input-wrapper">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.604 10.604z" />
             </svg>
             <input type="text" name="search" class="form-control" placeholder="{{T "items.search_placeholder"}}" value="{{.SearchQuery}}">
@@ -1057,10 +1047,10 @@
                                 <td data-label="{{T "items.col.qr"}}" style="text-align: center; vertical-align: middle;">
                                     {{if .ShortSlug}}
                                         <a href="javascript:void(0)" onclick="openQRModal('{{.ShortSlug}}', '{{.Name}}')">
-                                            <img src="/admin/qr/{{.ShortSlug}}" alt="QR Label" style="width: 42px; height: 42px; border: 1px solid var(--color-border); padding: 1px; border-radius: 4px; background: white; cursor: pointer;">
+                                            <img src="/admin/qr/{{.ShortSlug}}" alt="QR Label" style="width: 42px; height: 42px; border: 1px solid var(--color-border); padding: 1px; border-radius: var(--radius-sm); background: white; cursor: pointer;">
                                         </a>
                                     {{else}}
-                                        <span style="color: var(--color-text-light); font-size: 0.75rem;">--</span>
+                                        <span style="color: var(--color-text-muted); font-size: 0.75rem;">--</span>
                                     {{end}}
                                 </td>
                                 <td data-label="{{T "items.col.name"}}">
@@ -1086,7 +1076,7 @@
                                             <a href="/{{.LocationSlug.String}}" style="color: var(--color-brand-primary); text-decoration: none;">{{.LocationName.String}}</a>
                                         </span>
                                     {{else}}
-                                        <span style="color: var(--color-text-light); font-style: italic; font-size: 0.9rem;">{{T "common.unassigned"}}</span>
+                                        <span style="color: var(--color-text-muted); font-size: 0.9rem;">{{T "common.unassigned"}}</span>
                                     {{end}}
                                 </td>
                                 <td data-label="{{T "items.col.status"}}">
@@ -1104,7 +1094,7 @@
                                 <td data-label="{{T "items.col.tags"}}">
                                     <div class="tag-list">
                                         {{range .Tags}}
-                                            <a href="/admin?tag={{.ID}}" style="text-decoration: none;"><span class="tag-pill" style="background-color: {{.Color}};">{{.Name}}</span></a>
+                                            <a href="/admin?tag={{.ID}}" style="text-decoration: none;"><span class="tag-pill" style="background-color: {{.Color}}; color: {{inkFor .Color}};">{{.Name}}</span></a>
                                         {{end}}
                                     </div>
                                 </td>
@@ -1144,14 +1134,14 @@
                                                     <form action="/admin/items/remove/{{.ID}}" method="POST" style="margin: 0;">
                                                         <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
                                                         <button type="submit" class="actions-dropdown-item text-danger">
-                                                            🗑 {{T "items.remove_item"}}
+                                                            {{T "items.remove_item"}}
                           </button>
                                                     </form>
                                                     {{if ne .LifecycleState "archived"}}
                                                         <form action="/admin/items/archive/{{.ID}}" method="POST" style="margin: 0;">
                                                             <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
                                                             <button type="submit" class="actions-dropdown-item text-warning">
-                                                                📦 {{T "items.archive_item"}}
+                                                                {{T "items.archive_item"}}
                                                             </button>
                                                         </form>
                                                     {{end}}
@@ -1164,9 +1154,9 @@
                         {{end}}
                     {{else}}
                         <tr>
-                            <td colspan="{{if .LabelPrinting}}9{{else}}8{{end}}" style="text-align: center; color: var(--color-text-light); padding: 5rem 1rem;">
+                            <td colspan="{{if .LabelPrinting}}9{{else}}8{{end}}" style="text-align: center; color: var(--color-text-muted); padding: 5rem 1rem;">
                                 <div style="display: flex; flex-direction: column; align-items: center; gap: 1rem;">
-                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1" stroke="currentColor" style="width: 64px; height: 64px; color: var(--color-text-light);">
+                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1" stroke="currentColor" style="width: 64px; height: 64px; color: var(--color-text-muted);">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z" />
                                     </svg>
                                     <div>

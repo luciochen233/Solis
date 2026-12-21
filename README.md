@@ -1,5 +1,7 @@
 # Solis
 
+![Solis Akari · 灯火](docs/akari.svg)
+
 Solis is a lightweight, efficient, and reliable home asset tracking server designed specifically for minimal hardware like the Raspberry Pi Zero (ARMv6, 512MB RAM).
 
 ## Features

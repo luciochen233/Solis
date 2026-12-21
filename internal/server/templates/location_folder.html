@@ -6,7 +6,7 @@
         {{if .IsAuthenticated}}
         <nav class="folder-breadcrumbs" aria-label="Breadcrumbs">
             <a href="{{if $.IsAuthenticated}}/admin/locations{{else}}/default-room{{end}}" class="breadcrumb-item breadcrumb-home dropzone" data-location-id="1" data-type="location">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width: 16px; height: 16px;">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width: 16px; height: 16px;">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12l8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />
                 </svg>
                 <span>{{T "folder.home"}}</span>
@@ -62,7 +62,7 @@
     {{if .IsAuthenticated}}
         {{if .CurrentLocation.ParentID.Valid}}
             <div class="move-up-zone dropzone" data-location-id="{{.CurrentLocation.ParentID.Int64}}" data-type="location">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width: 20px; height: 20px; color: var(--color-brand-primary);">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width: 20px; height: 20px; color: var(--color-brand-primary);">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 19.5v-15m0 0l-6.75 6.75M12 4.5l6.75 6.75" />
                 </svg>
                 <span>{{T "folder.drag_up"}}</span>
@@ -90,7 +90,7 @@
                                  data-drawer-slug="{{$cell.Drawer.Slug}}">
                                 <div class="drawer-box">
                                     <div class="drawer-cavity"></div>
-                                    <div class="drawer-tray" {{if $cell.Drawer.Color}}style="--drawer-color: {{$cell.Drawer.Color}};"{{end}}>
+                                    <div class="drawer-tray" {{if $cell.Drawer.Color}}style="--drawer-color: {{$cell.Drawer.Color}}; --drawer-ink: {{inkFor $cell.Drawer.Color}};"{{end}}>
                                         <div class="drawer-front">
                                             <span class="drawer-label">{{$cell.Drawer.Name}}</span>
                                             <span class="drawer-handle"></span>
@@ -153,15 +153,11 @@
                 </div>
 
                 <div class="form-group">
-                    <label class="form-label" for="drawer-form-color">{{T "drawer.color"}}</label>
-                    <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
-                        <input type="color" id="drawer-form-color" name="color" value="#8A94A6" style="width: 3rem; height: 2.2rem; padding: 0.15rem; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-bg-surface); cursor: pointer;">
-                        <button type="button" class="drawer-swatch" style="background:#C9B98A;" onclick="setDrawerColor('#C9B98A')" aria-label="beam"></button>
-                        <button type="button" class="drawer-swatch" style="background:#C3361F;" onclick="setDrawerColor('#C3361F')" aria-label="cinnabar"></button>
-                        <button type="button" class="drawer-swatch" style="background:#2E6B5A;" onclick="setDrawerColor('#2E6B5A')" aria-label="moss"></button>
-                        <button type="button" class="drawer-swatch" style="background:#2A58B8;" onclick="setDrawerColor('#2A58B8')" aria-label="blue"></button>
-                        <button type="button" class="drawer-swatch" style="background:#8A94A6;" onclick="setDrawerColor('#8A94A6')" aria-label="steel"></button>
-                        <button type="button" class="drawer-swatch" style="background:#43464F;" onclick="setDrawerColor('#43464F')" aria-label="ash"></button>
+                    <span class="form-label" id="drawer-form-color-label">{{T "drawer.color"}}</span>
+                    <div role="group" aria-labelledby="drawer-form-color-label" style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                        <input type="hidden" id="drawer-form-color" name="color" value="#8A94A6">
+                        {{range drawerColors}}<button type="button" class="drawer-swatch" style="background:{{.Hex}};" data-color="{{.Hex}}" onclick="setDrawerColor('{{.Hex}}')" aria-label="{{.Name}}" title="{{.Name}}" aria-pressed="{{if eq .Hex "#8A94A6"}}true{{else}}false{{end}}"></button>
+                        {{end}}
                     </div>
                 </div>
 
@@ -175,7 +171,7 @@
                             {{end}}
                         {{end}}
                     </select>
-                    <p style="color: var(--color-text-light); font-size: 0.8rem; margin-top: 0.35rem;">{{T "drawer.location_hint"}}</p>
+                    <p style="color: var(--color-text-muted); font-size: 0.8rem; margin-top: 0.35rem;">{{T "drawer.location_hint"}}</p>
                 </div>
 
                 <div style="display: flex; gap: 0.5rem; margin-top: 1.25rem;">
@@ -216,7 +212,7 @@
                         {{if $.IsAuthenticated}}
                         <div class="actions-dropdown">
                             <button class="btn-icon" onclick="toggleActionsDropdown(this, event)" aria-label="{{T "common.actions"}}">
-                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width:16px;height:16px;">
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width:16px;height:16px;">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.75a.75.75 0 110-1.5.75.75 0 010 1.5zM12 12.75a.75.75 0 110-1.5.75.75 0 010 1.5zM12 18.75a.75.75 0 110-1.5.75.75 0 010 1.5z" />
                                 </svg>
                             </button>
@@ -260,7 +256,7 @@
         <div class="items-grid">
             {{if not .Items}}
                 <div class="empty-state-card" style="grid-column: 1 / -1; padding: 3rem 2rem;">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width:48px;height:48px;color:var(--color-text-light);margin-bottom:0.75rem;">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width:48px;height:48px;color:var(--color-text-muted);margin-bottom:0.75rem;">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z" />
                     </svg>
                     <p style="color:var(--color-text-muted);font-weight:500;">{{T "folder.no_assets"}}</p>
@@ -296,14 +292,14 @@
                             {{end}}
                             <div class="item-card-tags">
                                 {{range .Tags}}
-                                    <span class="tag-pill" style="background-color: {{.Color}};">{{.Name}}</span>
+                                    <span class="tag-pill" style="background-color: {{.Color}}; color: {{inkFor .Color}};">{{.Name}}</span>
                                 {{end}}
                             </div>
                         </div>
                         {{if $.IsAuthenticated}}
                         <div class="actions-dropdown" style="position: absolute; top: 0.75rem; right: 0.75rem; z-index: 10;">
                             <button class="btn-icon card-actions-btn" onclick="toggleActionsDropdown(this, event)" aria-label="{{T "common.actions"}}">
-                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width:16px;height:16px;">
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width:16px;height:16px;">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.75a.75.75 0 110-1.5.75.75 0 010 1.5zM12 12.75a.75.75 0 110-1.5.75.75 0 010 1.5zM12 18.75a.75.75 0 110-1.5.75.75 0 010 1.5z" />
                                 </svg>
                             </button>
