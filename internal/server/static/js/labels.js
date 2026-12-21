@@ -17,7 +17,7 @@
     var text = JSON.parse(document.getElementById('label-text').textContent);
     var $ = function (id) { return document.getElementById(id); };
     var el = {
-        title: $('label-dialog-title'), paper: $('label-paper'), image: $('label-image'),
+        title: $('label-dialog-title'), paper: $('label-paper'), sheet: $('label-sheet'),
         placeholder: $('label-placeholder'), size: $('label-size'), pager: $('label-pager'),
         page: $('label-page'), prev: $('label-prev'), next: $('label-next'), onPage: $('label-on-page'),
         warnings: $('label-warnings'), targetGroup: $('label-target-group'), target: $('label-target'),
@@ -198,8 +198,8 @@
     function clearPreview(message) {
         state.pages = [];
         state.entries = [];
-        el.image.hidden = true;
-        el.image.removeAttribute('src');
+        el.sheet.hidden = true;
+        el.sheet.textContent = '';
         el.placeholder.hidden = false;
         el.placeholder.textContent = message;
         el.size.textContent = '';
@@ -264,13 +264,9 @@
         }
         // Whole-number scaling keeps every printer dot a square of screen
         // pixels; only a screen too narrow for 1:1 gets a smoothed image.
-        var room = el.paper.clientWidth - 16;
+        var room = el.paper.clientWidth - 40;
         var scale = Math.max(1, Math.min(Math.floor(room / page.px[0]), Math.floor(360 / page.px[1])));
-        el.image.width = page.px[0] * scale;
-        el.image.height = page.px[1] * scale;
-        el.image.style.height = 'auto';
-        el.image.src = 'data:image/png;base64,' + page.png;
-        el.image.hidden = false;
+        showStickers(page, scale);
         el.placeholder.hidden = true;
         el.size.textContent = say('size', { w: page.mm[0], h: page.mm[1] });
 
@@ -280,6 +276,37 @@
         el.next.disabled = state.pageIndex === state.pages.length - 1;
         var names = (page.entries || []).map(function (i) { return (state.entries[i] || {}).name; }).filter(Boolean);
         el.onPage.textContent = state.items.length > 1 && names.length ? say('on_page', { names: names.join(', ') }) : '';
+    }
+
+    // How many stickers one page is: the printer's paper says how many labels
+    // a cut holds; a page that does not split evenly is shown as one.
+    function stickersOn(page) {
+        var printer = (state.service && state.service.printer) || {};
+        var n = (printer.paper && printer.paper.labelsPerPage) || 1;
+        return n > 1 && page.px[1] % n === 0 ? n : 1;
+    }
+
+    // Each sticker is a white box on the grey backing, the page's bitmap shifted
+    // up inside it, so the sticker edges show even on a white screen. Sizes are
+    // in percent of the sticker: on a narrow screen it shrinks as a whole.
+    function showStickers(page, scale) {
+        var n = stickersOn(page);
+        var w = page.px[0], h = page.px[1] / n;
+        el.sheet.textContent = '';
+        for (var i = 0; i < n; i++) {
+            var sticker = document.createElement('div');
+            sticker.className = 'label-sticker';
+            sticker.style.maxWidth = (w * scale) + 'px';
+            sticker.style.aspectRatio = w + ' / ' + h;
+            var img = document.createElement('img');
+            img.alt = '';
+            img.src = 'data:image/png;base64,' + page.png;
+            img.style.height = (n * 100) + '%';
+            img.style.top = (-i * 100) + '%';
+            sticker.appendChild(img);
+            el.sheet.appendChild(sticker);
+        }
+        el.sheet.hidden = false;
     }
 
     function showWarnings(warnings) {

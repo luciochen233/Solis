@@ -12,7 +12,9 @@
     <div class="label-dialog-body">
         <div class="label-preview">
             <div class="label-paper" id="label-paper">
-                <img id="label-image" alt="{{T "labels.preview_alt"}}" hidden>
+                <!-- One white sticker per label of the page on the grey backing paper, so each
+                     sticker's edge shows; each is cut from the service's bitmap of the page. -->
+                <div id="label-sheet" class="label-sheet" role="img" aria-label="{{T "labels.preview_alt"}}" hidden></div>
                 <span id="label-placeholder" class="label-placeholder">{{T "labels.loading"}}</span>
             </div>
             <div class="label-preview-meta">

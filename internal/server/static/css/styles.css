@@ -2213,26 +2213,44 @@ body.drag-no-select * {
     padding: 1.5rem;
 }
 .label-preview { min-width: 0; }
-/* The paper is white in both themes: the bitmap is the dots that will print. */
+/* The backing paper is grey and each sticker white, in both themes: the
+   stickers' edges show on any background, and the bitmap is the dots that print. */
 .label-paper {
     display: flex;
     align-items: center;
     justify-content: center;
     min-height: 10rem;
-    padding: 0.5rem;
-    background: #fff;
+    padding: 1rem;
+    background: #c9c7c1;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-sm);
 }
-.label-paper img {
+.label-sheet {
+    display: grid;
+    justify-items: center;
+    gap: 0.5rem;
+    width: 100%;
+}
+.label-sheet[hidden] { display: none; }
+.label-sticker {
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+    background: #fff;
+    border-radius: 4px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+.label-sticker img {
+    position: absolute;
+    left: 0;
+    width: 100%;
     display: block;
-    max-width: 100%;
     image-rendering: pixelated;
     transition: opacity 0.15s var(--ease);
 }
 .label-paper.is-stale img { opacity: 0.35; }
 .label-placeholder {
-    color: var(--lucio-ash);
+    color: #3d3b37; /* on the grey backing, both themes */
     font-size: 0.9rem;
 }
 .label-preview-meta {
