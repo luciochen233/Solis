@@ -18,9 +18,9 @@ import (
 	"Solis/internal/i18n"
 )
 
-// strictTemplates turns on TestTemplatesHaveNoInlineCode. The lead flips it
-// once every page is migrated, and then switches the enforced CSP to cspStrict.
-const strictTemplates = false
+// strictTemplates turns on TestTemplatesHaveNoInlineCode: every page is
+// migrated and cspStrict is the enforced policy.
+const strictTemplates = true
 
 // ---------------------------------------------------------------------------
 // Every page renders, in every language
@@ -177,13 +177,16 @@ func TestCSPHeaders(t *testing.T) {
 	s := webTestServer(t, nil)
 	rec := httptest.NewRecorder()
 	s.securityHeaders(http.NotFoundHandler()).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
-	if got := rec.Header().Get("Content-Security-Policy"); got != cspCurrent {
-		t.Errorf("enforced CSP: %q", got)
+	strict := rec.Header().Get("Content-Security-Policy")
+	if strict != cspStrict {
+		t.Errorf("enforced CSP: %q", strict)
 	}
-	strict := rec.Header().Get("Content-Security-Policy-Report-Only")
+	if got := rec.Header().Get("Content-Security-Policy-Report-Only"); got != "" {
+		t.Errorf("a report-only policy is still sent: %q", got)
+	}
 	for _, want := range []string{"default-src 'none'", "script-src 'self';", "style-src 'self';", "img-src 'self' data:;", "frame-ancestors 'none'"} {
 		if !strings.Contains(strict, want) {
-			t.Errorf("report-only CSP lacks %q: %q", want, strict)
+			t.Errorf("the CSP lacks %q: %q", want, strict)
 		}
 	}
 	if strings.Contains(strict, "unsafe-inline") {
@@ -220,9 +223,7 @@ func inlineCode(text string) []string {
 	return found
 }
 
-// No template may carry inline code under the strict CSP. Skipped until the
-// pages are migrated (strictTemplates); the foundation's own files are
-// checked now by TestFoundationTemplatesHaveNoInlineCode.
+// No template may carry inline code under the strict CSP.
 func TestTemplatesHaveNoInlineCode(t *testing.T) {
 	if !strictTemplates {
 		t.Skip("strictTemplates is off until every page is migrated")

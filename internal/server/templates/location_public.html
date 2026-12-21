@@ -1,0 +1,12 @@
+{{/* A location's public page (/<location-slug> with public_locations on): what a guest, or
+     another signed-in user, may see of a place: its name and its description, never what is
+     kept there. handleFolderView renders it on the guest layout. */}}
+{{define "title"}}{{TF "location.title" .CurrentLocation.Name}}{{end}}
+
+{{define "content"}}
+<article class="place-public" aria-labelledby="place-name">
+  <p class="eyebrow">{{T "location.public_eyebrow"}}</p>
+  <h1 id="place-name">{{.CurrentLocation.Name}}</h1>
+  {{with .CurrentLocation.Description}}<p class="place-public-desc">{{.}}</p>{{end}}
+</article>
+{{end}}

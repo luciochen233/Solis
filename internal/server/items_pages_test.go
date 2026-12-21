@@ -102,7 +102,7 @@ func TestItemsListPage(t *testing.T) {
 	if rec.Code != 200 {
 		t.Fatalf("list: %d", rec.Code)
 	}
-	for _, want := range []string{`data-select="items"`, `data-bulkbar="items"`, `data-move-items="selection:items"`, "2 assets",
+	for _, want := range []string{`data-select="items"`, `data-bulkbar="items"`, `data-move-items="selection:items"`, "2 items",
 		"Shelf / Box", `name="next" value="/admin/items"`, `data-qr=`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("list lacks %q", want)
@@ -135,8 +135,8 @@ func TestItemsListPage(t *testing.T) {
 	if !strings.Contains(body, "/admin/items/restore/"+itoa(a)) {
 		t.Error("archived row has no Unarchive")
 	}
-	// next never leaves the list.
-	for _, bad := range []string{"https://evil.example/admin/items", "//evil.example/admin/items", "/admin/locations", "/admin/items/../x"} {
+	// next never leaves the site.
+	for _, bad := range []string{"https://evil.example/admin/items", "//evil.example/admin/items", "/\\evil.example", "javascript:alert(1)"} {
 		rec = e.do(http.MethodPost, "/admin/items/restore/"+itoa(a), url.Values{"next": {bad}})
 		if got := rec.Header().Get("Location"); got != "/admin/items?show_removed=1" {
 			t.Errorf("next %q: redirect %q", bad, got)
@@ -322,3 +322,83 @@ func TestListNext(t *testing.T) {
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+// Remove, Archive and Restore go back to the page they were posted from
+// (the item's own page, a location page) without JavaScript; Delete forever
+// refuses an item that is not removed.
+func TestItemLifecycleNextAndDeleteGuard(t *testing.T) {
+	e := newItemsEnv(t)
+	created, err := e.s.db.CreateItem(1, &db.Item{Name: "Lamp", Quantity: 1, Status: "In Use", LocationID: sql.NullInt64{Int64: e.s.db.DefaultLocationID(1), Valid: true}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := created.ID
+	e.s.syncItemShortlink(1, id, e.s.db.DefaultLocationID(1))
+	item, _ := e.s.db.GetItem(1, id)
+	page := e.s.itemPageURL(1, item)
+
+	for _, step := range []struct{ path, state string }{
+		{"/admin/items/archive/", "archived"},
+		{"/admin/items/restore/", "active"},
+		{"/admin/items/remove/", "removed"},
+		{"/admin/items/restore/", "active"},
+	} {
+		rec := e.do(http.MethodPost, step.path+itoa(id), url.Values{"next": {page}})
+		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != page {
+			t.Errorf("%s: %d to %q, want 303 to %q", step.path, rec.Code, rec.Header().Get("Location"), page)
+		}
+		if got, _ := e.s.db.GetItem(1, id); got.LifecycleState != step.state {
+			t.Errorf("%s: state %q, want %q", step.path, got.LifecycleState, step.state)
+		}
+	}
+	// A location page is a fine place to return to as well.
+	rec := e.do(http.MethodPost, "/admin/items/archive/"+itoa(id), url.Values{"next": {"/default-room?show_removed=1"}})
+	if got := rec.Header().Get("Location"); got != "/default-room?show_removed=1" {
+		t.Errorf("archive from a location page went to %q", got)
+	}
+	e.do(http.MethodPost, "/admin/items/restore/"+itoa(id), nil)
+
+	// Delete forever on an active item: refused, nothing deleted, back to the item.
+	rec = e.do(http.MethodPost, "/admin/items/permanent-delete/"+itoa(id), nil)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != page || flashOf(rec) != "danger|toast.item.delete_not_removed" {
+		t.Errorf("delete of an active item: %d to %q, toast %q", rec.Code, rec.Header().Get("Location"), flashOf(rec))
+	}
+	if _, err := e.s.db.GetItem(1, id); err != nil {
+		t.Fatal("an active item was deleted forever")
+	}
+	// Removed first, it goes.
+	e.do(http.MethodPost, "/admin/items/remove/"+itoa(id), nil)
+	rec = e.do(http.MethodPost, "/admin/items/permanent-delete/"+itoa(id), nil)
+	if flashOf(rec) != "success|toast.item.deleted" {
+		t.Errorf("delete of a removed item: toast %q", flashOf(rec))
+	}
+	if _, err := e.s.db.GetItem(1, id); err == nil {
+		t.Error("the removed item is still there")
+	}
+}
+
+// /admin?view=<id> is a temporary redirect to the item's page that keeps the
+// rest of the query and drops view.
+func TestOldViewURLRedirect(t *testing.T) {
+	e := newItemsEnv(t)
+	created, _ := e.s.db.CreateItem(1, &db.Item{Name: "Kettle", Quantity: 1, Status: "In Use", LocationID: sql.NullInt64{Int64: e.s.db.DefaultLocationID(1), Valid: true}}, nil)
+	id := created.ID
+	e.s.syncItemShortlink(1, id, e.s.db.DefaultLocationID(1))
+	item, _ := e.s.db.GetItem(1, id)
+	for _, p := range []string{"/admin?view=" + itoa(id) + "&x=1", "/admin/items?view=" + itoa(id) + "&x=1"} {
+		rec := e.do(http.MethodGet, p, nil)
+		if rec.Code != http.StatusFound || rec.Header().Get("Location") != e.s.itemPageURL(1, item)+"?x=1" {
+			t.Errorf("%s: %d to %q", p, rec.Code, rec.Header().Get("Location"))
+		}
+	}
+}
+
+// A photo over [upload] max_size_mb sends the form back with a toast, not a bare 413.
+func TestUploadTooBigComesBackToTheForm(t *testing.T) {
+	e := newItemsEnv(t) // 4 MB cap
+	big := bytes.Repeat([]byte("x"), 6<<20)
+	rec := e.do(http.MethodPost, "/admin/items/new", url.Values{"name": {"Big"}}, upload{"image", "big.jpg", big})
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/admin/items/new" || flashOf(rec) != "danger|toast.item.upload_too_big|4" {
+		t.Errorf("too big: %d to %q, toast %q", rec.Code, rec.Header().Get("Location"), flashOf(rec))
+	}
+}

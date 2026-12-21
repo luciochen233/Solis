@@ -391,7 +391,7 @@ func routeCases() map[string]func(e *isoEnv) {
 	return map[string]func(e *isoEnv){
 		// Not about anybody's data.
 		"GET /static/": func(e *isoEnv) {
-			e.listShowsNothingOfA("static file", e.get(e.bCookie, "/static/favicon.svg"), http.StatusOK)
+			e.listShowsNothingOfA("static file", e.get(e.bCookie, "/static/brand/favicon.svg"), http.StatusOK)
 		},
 		// Upload names are random UUIDs and served to anyone (by design).
 		"GET /uploads/": func(e *isoEnv) {

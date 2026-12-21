@@ -78,7 +78,7 @@
   "foundadmin.reply_subject": "关于您捡到的%s",
   "foundadmin.mark_handled": "标为已处理",
   "foundadmin.reopen": "重新打开",
-  "foundadmin.delete": "删除",
+  "foundadmin.delete": "永久删除",
   "foundadmin.delete_confirm": "永久删除？",
   "foundadmin.item_deleted": "物品已删除",
   "foundadmin.empty": "暂无报告。有人扫描标签并点按钮后，报告会出现在这里。",

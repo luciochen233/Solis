@@ -39,25 +39,14 @@
     el.classList.toggle('is-live', !!(live && text));
   }
 
-  // A toast that survives the reload that follows a change (with Undo for a location move).
-  var PENDING = 'solis-loc-pending';
+  // A toast that survives the reload that follows a change; a location move gets Undo
+  // (and Ctrl/Cmd+Z) through solis.js.
   function reloadWith(note) {
-    try { sessionStorage.setItem(PENDING, JSON.stringify(note)); } catch (e) {}
-    location.reload();
-  }
-  function showPending() {
-    var raw = null;
-    try { raw = sessionStorage.getItem(PENDING); sessionStorage.removeItem(PENDING); } catch (e) {}
-    if (!raw) return;
-    var note;
-    try { note = JSON.parse(raw); } catch (e) { return; }
     if (note.undoLocation) {
-      window.Solis.actionToast(note.title, 'success', note.body || '', [{ label: t('common.undo'), run: function () {
-        moveLocation(note.undoLocation.id, note.undoLocation.parent, { back: true });
-      } }]);
-    } else if (note.title) {
-      window.Lucio.toast(note.title, note.kind || 'success', note.body || '');
+      window.Solis.reloadWithUndo({ kind: 'location', id: note.undoLocation.id, parent: note.undoLocation.parent, title: note.title, body: note.body || '' });
+      return;
     }
+    window.Solis.reloadWithToast(note.title, note.kind, note.body);
   }
 
   function failed(key, err) {
@@ -453,7 +442,6 @@
   function init() {
     initTree();
     locationDrag();
-    showPending();
     if (dialog && dialog.hasAttribute('data-open-on-load')) {
       var btn = $('[data-loc-edit][data-id="' + dialog.getAttribute('data-open-on-load') + '"]');
       if (btn) openEdit(btn);

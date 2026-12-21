@@ -1,19 +1,8 @@
 /* Locations page (/admin/locations): the tree of places, the location dialog.
    locations-tags.md §3.a. Kit variables only; no colour values. */
 
-.data { margin: 0; font: 400 12px/1.4 var(--lucio-font-mono); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: var(--fg-muted); }
-
 .loc-filter { margin-bottom: var(--lucio-space-4); }
 .loc-filter form { display: flex; align-items: center; gap: var(--lucio-space-3); }
-
-/* ---- status line: what a drag or a move is doing; fixed at the bottom while dragging */
-#loc-status { margin: 0 0 var(--lucio-space-3); }
-#loc-status:empty { display: none; }
-#loc-status.is-live {
-  position: fixed; z-index: 80; left: 50%; bottom: var(--lucio-space-5); transform: translateX(-50%);
-  max-width: calc(100vw - var(--lucio-space-6)); margin: 0; padding: var(--lucio-space-2) var(--lucio-space-4);
-  background: var(--bg-raised); color: var(--fg); border: 1px solid var(--border); border-radius: var(--lucio-radius-md); box-shadow: var(--shadow-pop);
-}
 
 /* ---- the tree */
 .tree-card { padding: 0; overflow: visible; position: relative; }
@@ -63,16 +52,10 @@
 .loc-node.is-removed > .loc-row > .num { color: var(--fg-muted); }
 
 /* ---- dragging a row (pointer only; Move to… is the way on touch and keyboard) */
-body.is-dragging, body.is-dragging * { cursor: grabbing; user-select: none; -webkit-user-select: none; }
 .is-source { background: var(--accent-wash); }
 .loc-row.is-source { outline: 1px dashed var(--border-strong); outline-offset: -1px; }
 .is-target { outline: 2px solid var(--accent-fg); outline-offset: -2px; background: var(--accent-wash); }
 .drop-top.is-target { color: var(--fg); }
-
-/* ---- the location dialog */
-.loc-dialog .grid-fields { display: grid; gap: var(--lucio-space-3); margin-top: var(--lucio-space-3); padding-left: calc(18px + var(--lucio-space-2)); }
-.loc-dialog code { font: 400 14px/1.5 var(--lucio-font-mono); background: var(--bg-2); padding: 0 var(--lucio-space-1); border-radius: var(--lucio-radius-sm); overflow-wrap: anywhere; }
-.loc-dialog [data-web-address] { display: block; }
 
 /* ---- phones: no drag handle (Move to… instead), bigger targets for a thumb */
 @media (pointer: coarse) {
@@ -86,6 +69,3 @@ body.is-dragging, body.is-dragging * { cursor: grabbing; user-select: none; -web
   .loc-kids { padding-left: var(--lucio-space-4); }
   .loc-row { gap: var(--lucio-space-1); padding-right: var(--lucio-space-1); }
 }
-
-/* "Delete forever?" with its countdown stays on one line. */
-.menu-list { min-width: 208px; }

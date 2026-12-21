@@ -34,16 +34,25 @@
     return true;
   }
 
-  // bumpCell(id, n): a drawer on this page that received n items shows its new count.
+  // bumpCell(id, n): a drawer or a sub-location card on this page that received n items
+  // shows its new count.
   function bumpCell(locId, n) {
+    if (!n) return;
     var cell = $('.cell.drawer[data-drawer-id="' + locId + '"]');
-    if (!cell) return;
-    var count = Number(cell.getAttribute('data-count') || 0) + n;
-    cell.setAttribute('data-count', String(count));
-    var text = count ? S().tn('locjs.items', count) : '';
-    var el = $('.cell-count', cell);
-    if (el && text) el.textContent = text;
-    cell.setAttribute('data-names', '');
+    if (cell) {
+      var count = Number(cell.getAttribute('data-count') || 0) + n;
+      cell.setAttribute('data-count', String(count));
+      var text = count ? S().tn('locjs.items', count) : '';
+      var el = $('.cell-count', cell);
+      if (el && text) el.textContent = text;
+      cell.setAttribute('data-names', '');
+    }
+    var card = $('.loc-card[data-drop-location="' + locId + '"] [data-card-count]');
+    if (card) {
+      var total = Number(card.getAttribute('data-n') || 0) + n;
+      card.setAttribute('data-n', String(total));
+      card.textContent = S().tn('locjs.items', total);
+    }
   }
 
   // Move to… from the bulk bar or a row's menu: update the table here instead of reloading.

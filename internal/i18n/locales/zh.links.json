@@ -32,7 +32,7 @@
   "shortener.item_managed": "修改物品即可修改它的链接。",
   "shortener.edit": "编辑",
   "shortener.archive": "归档",
-  "shortener.unarchive": "取消归档",
+  "shortener.unarchive": "恢复",
   "shortener.remove": "移除",
   "shortener.restore": "恢复",
   "shortener.delete_forever": "永久删除",
@@ -65,7 +65,6 @@
   "print.selection": "已选内容",
   "print.select_all": "全选",
   "print.selected": "已选 %d 项",
-  "print.none_selected": "未选择",
   "print.print_printer": "用标签打印机打印",
   "print.print_printer_short": "标签打印机",
   "print.print_sheet": "打印页",
@@ -154,12 +153,10 @@
   "labels.state.still_printing": "仍在打印",
   "labels.state.failed": "失败",
   "labels.state.online": "在线",
-  "labels.state.offline": "离线",
   "labels.state.printer_offline": "打印机离线",
   "labels.state.not_sure": "不确定是否已开始",
   "labels.state.not_printed": "未打印",
   "labels.state.signed_out": "已退出登录",
-  "labels.state.no_preview": "没有预览",
   "labels.job.unconfirmed": "很可能已经打印：数据已全部发送，但打印机没有确认结束。再次打印前请先看一下纸张。",
   "labels.job.failed": "没有打印：%s",
   "labels.job.lost": "打印过程中与标签服务失去联系。标签可能已经打印：再次打印前请先看一下纸张。",
@@ -169,7 +166,5 @@
   "labels.over_limit": "共 %d 张标签；打印机一次最多打印 %d 张。请少选一些。",
   "labels.off": "标签打印未开启",
   "labels.off_body": "Solis 的配置中没有设置标签打印机。“标签”页面仍可生成打印页。",
-  "labels.bg_title": "标签打印",
-  "labels.bg_printed": "你发送的标签已打印。",
-  "labels.bg_progress": "打印仍在继续；结果会显示在这里。"
+  "labels.bg_printed": "你发送的标签已打印。"
 }

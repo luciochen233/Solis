@@ -1,8 +1,6 @@
 /* Tags page (/admin/tags): the create row, the table, the edit dialog.
    locations-tags.md §3.c. Kit variables only. */
 
-.data { margin: 0; font: 400 12px/1.4 var(--lucio-font-mono); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: var(--fg-muted); }
-
 .tag-filter { margin-bottom: var(--lucio-space-4); }
 .tag-filter form { display: flex; align-items: center; gap: var(--lucio-space-3); }
 
@@ -19,10 +17,6 @@
 .tag-table td.dim { overflow-wrap: anywhere; }
 .tag-empty { border: 0; border-radius: 0; }
 
-/* colour picker of the edit dialog: the 8px swatch beside the select */
-.color-pick { display: flex; align-items: center; gap: var(--lucio-space-3); }
-.color-pick .sel { flex: 1; }
-.color-pick .sw { display: inline-block; width: 8px; height: 8px; flex: none; background: var(--sw, transparent); outline: 1px solid var(--border-strong); outline-offset: -1px; }
 
 @media (max-width: 767px) {
   .tag-create { grid-template-columns: 1fr; }
@@ -38,6 +32,3 @@
   .tag-table td.name { padding-right: 44px; }
   .tag-table td.name .row { flex-wrap: wrap; }
 }
-
-/* "Delete forever?" with its countdown stays on one line. */
-.menu-list { min-width: 208px; }

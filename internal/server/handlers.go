@@ -25,7 +25,7 @@ import (
 
 // PageData is what every page template gets. The shell fields at the top are
 // filled by render (Lang, CurrentUser, IsAuthenticated, IsOwner, FoundCount,
-// LabelPrinting, GuestLocations, Toast/ToastClass from the flash cookie);
+// LabelPrinting, Toast/ToastClass from the flash cookie);
 // handlers set CSRFToken, ActiveNav and their page's own fields.
 type PageData struct {
 	Lang       string
@@ -43,36 +43,14 @@ type PageData struct {
 	AccessLoginURL string
 	// View is a page's own view model (a struct of the page agent's choosing),
 	// so a new page does not have to add fields here.
-	View           any
-	GuestLocations bool // location pages are open to guests (show links to them)
-	// Public "found item" card and its admin list
-	FoundSlug        string
-	FoundRef         string // slug as printed on the label (upper case)
-	FoundContact     string
-	FoundReported    bool
-	FoundLimited     bool
-	FoundReports     []db.FoundReport
-	MailReady        bool
-	Items            []db.Item
-	Item             *db.Item
-	Locations        []db.Location
-	Tags             []db.Tag
-	Links            []db.Link
-	EditingLocation  *db.Location
-	EditingTag       *db.Tag
-	EditingLink      *db.Link
-	EditingItem      *db.Item
-	FormMode         bool
-	ViewMode         bool
-	CustomFieldsRaw  string
-	CustomFieldsMap  map[string]string
-	SearchQuery      string
+	View any
+	// Page fields still read by templates outside View.
+	Item             *db.Item // item_view.html
+	SearchQuery      string   // items_list.html: the filters as asked
 	SelectedStatus   string
 	SelectedLocation int64
 	SelectedTag      int64
-	CatalogJSON      string
-	SlugLength       int
-	ShowRemoved      bool
+	ShowRemoved      bool // list pages: the "Show removed" switch
 	IsAuthenticated  bool
 	// GuestView makes a public page render as a guest sees it even for a
 	// signed-in visitor: someone looking at another user's item or location.
@@ -81,17 +59,6 @@ type PageData struct {
 	IsOwner         bool     // the signed-in user is the owner (global settings)
 	LabelPrinting   bool     // a label service is configured and the visitor is signed in
 	CurrentLocation *db.Location
-	Breadcrumbs     []db.Location
-	ChildLocations  []db.Location
-	DrawerGrid      [][]DrawerCell
-	LocationTree    []LocationTreeRow
-}
-
-// DrawerCell is one slot of a container array grid; Drawer is nil for empty slots.
-type DrawerCell struct {
-	Row    int64
-	Col    int64
-	Drawer *db.Drawer
 }
 
 // LocationTreeRow is a location flattened from the hierarchy in pre-order,
@@ -489,9 +456,6 @@ func (s *Server) handleAdminItems(w http.ResponseWriter, r *http.Request) {
 	data := PageData{
 		CSRFToken:        csrf,
 		ActiveNav:        "assets",
-		Items:            filteredItems,
-		Locations:        locations,
-		Tags:             tags,
 		SearchQuery:      searchQuery,
 		SelectedStatus:   statusQuery,
 		SelectedLocation: locFilterID,
@@ -504,14 +468,15 @@ func (s *Server) handleAdminItems(w http.ResponseWriter, r *http.Request) {
 }
 
 // redirectItemView answers the old ?view=<id> URLs (on /admin and
-// /admin/items) with a redirect to the item's page, and reports whether it
-// did. An id that is not the user's is ignored like a missing one.
+// /admin/items) with a temporary redirect to the item's page, and reports
+// whether it did. An id that is not the user's is ignored like a missing one.
+// The redirect is 302, not 301: the item's URL changes when it moves, so a
+// browser must not cache it. An item has a page only through its short link;
+// one that has none (an item from before links existed) gets it here, which
+// is the one write this GET can make and the same one saving the item makes.
 func (s *Server) redirectItemView(w http.ResponseWriter, r *http.Request, uid int64) bool {
-	viewIDStr := r.URL.Query().Get("view")
-	if viewIDStr == "" {
-		return false
-	}
-	id, err := strconv.ParseInt(viewIDStr, 10, 64)
+	q := r.URL.Query()
+	id, err := strconv.ParseInt(q.Get("view"), 10, 64)
 	if err != nil {
 		return false
 	}
@@ -519,32 +484,18 @@ func (s *Server) redirectItemView(w http.ResponseWriter, r *http.Request, uid in
 	if err != nil {
 		return false
 	}
-	var locSlug string
-	if item.LocationID.Valid {
-		loc, err := s.db.GetLocation(uid, item.LocationID.Int64)
-		if err == nil {
-			locSlug = loc.Slug
-		}
+	if _, err := s.db.GetLinkByItemID(uid, item.ID); errors.Is(err, sql.ErrNoRows) {
+		s.syncItemShortlink(uid, item.ID, item.LocationID.Int64)
 	}
-	if locSlug == "" {
-		locSlug = "default-room"
-	}
-
-	var itemSlug string
-	link, err := s.db.GetLinkByItemID(uid, item.ID)
-	if err == nil {
-		itemSlug = link.Slug
-	} else {
-		itemSlug, _ = slug.GenerateItemSlug(item.ID, s.cfg.Slugs.Length, s.db.Conn)
-		if itemSlug != "" {
-			newURL := fmt.Sprintf("/%s/%s", locSlug, itemSlug)
-			_, _ = s.db.CreateLink(uid, itemSlug, newURL, "admin", sql.NullInt64{Int64: item.ID, Valid: true})
-		}
-	}
-	if itemSlug == "" {
+	if _, err := s.db.GetLinkByItemID(uid, item.ID); err != nil {
 		return false
 	}
-	http.Redirect(w, r, fmt.Sprintf("/%s/%s?%s", locSlug, itemSlug, r.URL.RawQuery), http.StatusMovedPermanently)
+	q.Del("view")
+	target := s.itemPageURL(uid, item)
+	if e := q.Encode(); e != "" {
+		target += "?" + e
+	}
+	http.Redirect(w, r, target, http.StatusFound)
 	return true
 }
 
@@ -560,10 +511,9 @@ func (s *Server) handleItemNew(w http.ResponseWriter, r *http.Request) {
 	}
 	item := &db.Item{Quantity: 1, Status: "In Use", LocationID: sql.NullInt64{Int64: locID, Valid: true}}
 	data := PageData{
-		CSRFToken:   s.csrfToken(w, r),
-		ActiveNav:   "assets",
-		EditingItem: item,
-		View:        s.itemForm(r, item, "", nil),
+		CSRFToken: s.csrfToken(w, r),
+		ActiveNav: "assets",
+		View:      s.itemForm(r, item, "", nil),
 	}
 	s.render(w, r, "item_form.html", data)
 }
@@ -607,7 +557,12 @@ func (s *Server) handleItemCreate(w http.ResponseWriter, r *http.Request) {
 	// Limit file uploads to prevent resource exhaustion attacks
 	r.Body = http.MaxBytesReader(w, r.Body, s.cfg.Upload.MaxSize*1024*1024)
 	if err := r.ParseMultipartForm(s.cfg.Upload.MaxSize * 1024 * 1024); err != nil {
-		http.Error(w, "Upload exceeds maximum limit", http.StatusBadRequest)
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			s.uploadTooBig(w, r)
+			return
+		}
+		http.Error(w, "Invalid upload", http.StatusBadRequest)
 		return
 	}
 
@@ -736,12 +691,11 @@ func (s *Server) removeUploads(names ...string) {
 // renderItemFormErrors shows the form again with the posted values and an error per field (P-F9).
 func (s *Server) renderItemFormErrors(w http.ResponseWriter, r *http.Request, item *db.Item, customRaw string, errs map[string]string) {
 	data := PageData{
-		CSRFToken:   s.csrfToken(w, r),
-		ActiveNav:   "assets",
-		EditingItem: item,
-		View:        s.itemForm(r, item, customRaw, errs),
-		Toast:       s.i18n.T("assets.form.err_toast"),
-		ToastClass:  "s-danger",
+		CSRFToken:  s.csrfToken(w, r),
+		ActiveNav:  "assets",
+		View:       s.itemForm(r, item, customRaw, errs),
+		Toast:      s.i18n.T("assets.form.err_toast"),
+		ToastClass: "s-danger",
 	}
 	s.renderStatus(w, r, http.StatusUnprocessableEntity, "item_form.html", data)
 }
@@ -760,10 +714,9 @@ func (s *Server) handleItemEdit(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := PageData{
-		CSRFToken:   s.csrfToken(w, r),
-		ActiveNav:   "assets",
-		EditingItem: item,
-		View:        s.itemForm(r, item, formatCustomFields(item.CustomFields), nil),
+		CSRFToken: s.csrfToken(w, r),
+		ActiveNav: "assets",
+		View:      s.itemForm(r, item, formatCustomFields(item.CustomFields), nil),
 	}
 	s.render(w, r, "item_form.html", data)
 }
@@ -784,7 +737,12 @@ func (s *Server) handleItemSave(w http.ResponseWriter, r *http.Request) {
 
 	r.Body = http.MaxBytesReader(w, r.Body, s.cfg.Upload.MaxSize*1024*1024)
 	if err := r.ParseMultipartForm(s.cfg.Upload.MaxSize * 1024 * 1024); err != nil {
-		http.Error(w, "Upload size exceeded", http.StatusBadRequest)
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			s.uploadTooBig(w, r)
+			return
+		}
+		http.Error(w, "Invalid upload", http.StatusBadRequest)
 		return
 	}
 
@@ -849,7 +807,7 @@ func (s *Server) handleItemRemove(w http.ResponseWriter, r *http.Request) {
 
 	_ = s.db.SoftRemoveItem(uid(r), id)
 	s.flash(w, flashSuccess, "toast.item.removed")
-	http.Redirect(w, r, listNext(r, "/admin/items"), http.StatusSeeOther)
+	http.Redirect(w, r, lifecycleNext(r, "/admin/items"), http.StatusSeeOther)
 }
 
 func (s *Server) handleItemArchive(w http.ResponseWriter, r *http.Request) {
@@ -861,7 +819,7 @@ func (s *Server) handleItemArchive(w http.ResponseWriter, r *http.Request) {
 
 	_ = s.db.ArchiveItem(uid(r), id)
 	s.flash(w, flashSuccess, "toast.item.archived")
-	http.Redirect(w, r, listNext(r, "/admin/items"), http.StatusSeeOther)
+	http.Redirect(w, r, lifecycleNext(r, "/admin/items"), http.StatusSeeOther)
 }
 
 func (s *Server) handleItemRestore(w http.ResponseWriter, r *http.Request) {
@@ -873,7 +831,7 @@ func (s *Server) handleItemRestore(w http.ResponseWriter, r *http.Request) {
 
 	_ = s.db.RestoreItem(uid(r), id)
 	s.flash(w, flashSuccess, "toast.item.restored")
-	http.Redirect(w, r, listNext(r, "/admin/items?show_removed=1"), http.StatusSeeOther)
+	http.Redirect(w, r, lifecycleNext(r, "/admin/items?show_removed=1"), http.StatusSeeOther)
 }
 
 func (s *Server) handleItemPermanentDelete(w http.ResponseWriter, r *http.Request) {
@@ -883,9 +841,21 @@ func (s *Server) handleItemPermanentDelete(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	// Load item details first to delete uploaded file media from disk. An
-	// item that is not this user's is "not found": nothing is touched.
-	item, err := s.db.GetItem(uid(r), id)
+	// Only a removed item can be deleted forever (the two-step the pages
+	// offer: Remove, then Delete forever). An item that is not this user's is
+	// "not found": nothing is touched, and the answer is the same as for a
+	// missing one.
+	u := uid(r)
+	item, err := s.db.GetItem(u, id)
+	if err == nil && item.LifecycleState != "removed" {
+		s.flash(w, flashDanger, "toast.item.delete_not_removed")
+		back := safeNext(r.FormValue("next"))
+		if back == "" {
+			back = s.itemPageURL(u, item)
+		}
+		http.Redirect(w, r, back, http.StatusSeeOther)
+		return
+	}
 	if err == nil {
 		if item.ImagePath != "" {
 			_ = os.Remove(filepath.Join(s.cfg.Upload.Dir, item.ImagePath))
@@ -893,14 +863,26 @@ func (s *Server) handleItemPermanentDelete(w http.ResponseWriter, r *http.Reques
 		if item.ReceiptPath != "" {
 			_ = os.Remove(filepath.Join(s.cfg.Upload.Dir, item.ReceiptPath))
 		}
-	}
-
-	if err == nil {
-		s.dropExternalShortLink(uid(r), id)
-		_ = s.db.DeleteItem(uid(r), id)
+		s.dropExternalShortLink(u, id)
+		_ = s.db.DeleteItem(u, id)
 	}
 	s.flash(w, flashSuccess, "toast.item.deleted")
-	http.Redirect(w, r, listNext(r, "/admin/items?show_removed=1"), http.StatusSeeOther)
+	http.Redirect(w, r, lifecycleNext(r, "/admin/items?show_removed=1"), http.StatusSeeOther)
+}
+
+// lifecycleNext is where an item's Remove, Archive, Restore or Delete
+// forever goes back to: the posted next (any same-site path, e.g. the item's
+// own page or a location page; the list's own URL is cleaned by listNext),
+// else fallback.
+func lifecycleNext(r *http.Request, fallback string) string {
+	next := safeNext(r.FormValue("next"))
+	if next == "" {
+		return fallback
+	}
+	if strings.HasPrefix(next, "/admin/items?") || next == "/admin/items" {
+		return listNext(r, fallback)
+	}
+	return next
 }
 
 // ==========================================
@@ -1483,8 +1465,6 @@ func (s *Server) handleAdminShortener(w http.ResponseWriter, r *http.Request) {
 	data := PageData{
 		CSRFToken:   csrf,
 		ActiveNav:   "shortener",
-		EditingLink: editLink,
-		SlugLength:  s.slugLength(),
 		ShowRemoved: showRemoved,
 		View:        s.shortlinksView(rows, editLink, editLink == nil && r.URL.Query().Get("new") == "1"),
 	}
@@ -1905,7 +1885,7 @@ func (s *Server) handleFolderView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !isAuth {
-		s.render(w, r, "location_folder.html", PageData{CSRFToken: s.csrfToken(w, r), CurrentLocation: loc, GuestView: true})
+		s.render(w, r, "location_public.html", PageData{CSRFToken: s.csrfToken(w, r), CurrentLocation: loc, GuestView: true})
 		return
 	}
 

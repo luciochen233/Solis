@@ -31,7 +31,6 @@ func (s *Server) renderStatus(w http.ResponseWriter, r *http.Request, status int
 	}
 	data.IsAuthenticated = data.CurrentUser != nil
 	data.IsOwner = data.CurrentUser.IsOwner()
-	data.GuestLocations = s.cfg.Server.PublicLocations
 	data.LabelPrinting = data.IsAuthenticated && len(s.labels) > 0
 
 	// Signed-in pages speak the configured language; guest pages (a finder

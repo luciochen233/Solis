@@ -134,7 +134,7 @@ language = "en"                      # UI Language ("en" or "zh")
 trust_proxy = false                  # true behind a reverse proxy (required there for per-IP rate limits)
 proxy_hops = 1                       # trusted proxies in front: 1 = nginx/Caddy, 2 = Cloudflare -> nginx
 max_concurrent = 64                  # in-flight request cap (503 beyond it)
-public_items = true                  # guests can open an item page by URL/QR (name, status, description only)
+public_items = true                  # guests can open an item page by URL/QR (/s/<slug>: name, public note, found report)
 public_locations = true              # guests can open a location page (name and description only)
 
 [admin]

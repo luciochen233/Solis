@@ -32,7 +32,6 @@ kbd.home-kbd { margin-left: var(--lucio-space-2); padding: 0 var(--lucio-space-1
    board down while you click), fixed full width on phones */
 .home-selbar { position: sticky; bottom: var(--lucio-space-4); z-index: 40; display: flex; align-items: center; gap: var(--lucio-space-2) var(--lucio-space-3); flex-wrap: wrap; margin-top: var(--lucio-space-4); padding: var(--lucio-space-2) var(--lucio-space-2) var(--lucio-space-2) var(--lucio-space-4); background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--lucio-radius-md); box-shadow: var(--shadow-pop); }
 .home-selbar[hidden] { display: none; }
-body.has-selbar #toasts { bottom: calc(var(--lucio-space-6) + 64px); }
 .home-selbar .msg { flex: 1 1 auto; margin: 0; font: 400 12px/1.4 var(--lucio-font-mono); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: var(--fg); }
 .home-selbar .home-sel-hidden { color: var(--fg-muted); }
 .home-sel-actions { display: flex; flex-wrap: wrap; gap: var(--lucio-space-2); align-items: center; }
@@ -46,7 +45,6 @@ body.has-selbar #toasts { bottom: calc(var(--lucio-space-6) + 64px); }
   .home-sel-actions { width: 100%; }
   .home-sel-actions .btn { height: 44px; }
   .home-sel-actions .menu-list { left: 0; right: auto; }
-  body.has-selbar #toasts { bottom: calc(var(--lucio-space-4) + 136px + env(safe-area-inset-bottom)); }
   body.has-selbar .main { padding-bottom: 144px; }
 }
 

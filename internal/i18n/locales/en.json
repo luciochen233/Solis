@@ -1,46 +1,10 @@
 {
-  "app.title.assets": "Assets · Solis",
-
-  "items.model_prefix": "Model",
-
-  "items.detail.title": "Asset details",
-  "items.detail.edit": "Edit asset",
-  "items.detail.back_list": "Back to list",
-  "items.detail.back_dir": "Back to directory",
-  "items.detail.description": "Description",
-  "items.detail.no_description": "No description provided for this asset.",
-  "items.detail.quantity": "Quantity",
-  "items.detail.model_number": "Model number",
-  "items.detail.serial_number": "Serial number",
-  "items.detail.photo": "Asset photo",
-  "items.detail.no_photo": "No photo attached",
-  "items.detail.receipt": "Receipt / invoice",
-  "items.detail.no_receipt": "No receipt document",
-  "items.detail.open_doc": "Open document",
-  "items.detail.custom_fields": "Custom asset metadata",
-  "items.detail.no_custom": "No custom metadata fields defined for this asset.",
-  "items.detail.label": "Asset label",
-  "items.detail.label_alt": "This item's label",
-  "items.detail.qr": "Asset label QR code",
-  "items.detail.download_qr": "Download QR code",
-  "items.detail.no_short_url": "No short URL associated.",
-  "items.detail.purchase_context": "Purchase context",
-  "items.detail.purchase_price": "Purchase price",
-  "items.detail.supplier": "Supplier / dealer",
-  "items.detail.purchase_date": "Purchase date",
-  "items.detail.warranty_period": "Warranty period",
-  "items.detail.months": "Months",
-  "items.detail.assigned_location": "Assigned location",
+  "app.title.assets": "Assets · Solis"
 
 
 
 
 
-  "labels.print_label": "Print label",
-  "labels.print_selected": "Print labels",
-  "labels.select_all": "Select all items for label printing",
-  "labels.select_item": "Select for label printing",
-  "labels.col.select": "Label",
-  "items.birthday": "Birthday",
-  "items.birthday.missing": "Not logged yet"
+
+
 }

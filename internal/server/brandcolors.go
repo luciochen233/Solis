@@ -112,9 +112,5 @@ func isTagColor(hex string) bool {
 }
 
 func init() {
-	templateFuncs["inkFor"] = inkFor
-	templateFuncs["tagColors"] = func() []BrandColor { return tagColors }
 	templateFuncs["drawerColors"] = func() []BrandColor { return drawerColors }
-	templateFuncs["isTagColor"] = isTagColor
-	templateFuncs["sameColor"] = sameColor
 }

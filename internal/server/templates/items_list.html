@@ -9,7 +9,7 @@
 <div class="page-head">
   <div>
     <h1>{{T "nav.assets"}}</h1>
-    <p class="data-line" id="items-count">{{if $v.Filtered}}{{TF "assets.count_filtered" (len $v.Rows) $v.Total}}{{else}}{{Tn "assets.count" $v.Total}}{{end}}</p>
+    <p class="data" id="items-count">{{if $v.Filtered}}{{TF "assets.count_filtered" (len $v.Rows) $v.Total}}{{else}}{{Tn "assets.count" $v.Total}}{{end}}</p>
   </div>
   <div class="actions"><a class="btn primary" href="/admin/items/new">{{template "icon-plus"}}{{T "assets.add"}}</a></div>
 </div>
@@ -77,8 +77,8 @@
           <td class="sel-col">{{if not $removed}}<label class="check"><input type="checkbox" data-select="items" value="{{.ID}}" aria-label="{{TF "assets.select_one" .Name}}">{{template "check-box"}}</label>{{end}}</td>
           <td class="name">
             {{if $removed}}<span class="item-name">{{.Name}}</span>{{else}}<a class="item-name" href="{{.URL}}">{{.Name}}</a>{{end}}
-            {{with .ModelNumber}}<span class="data-line model">{{.}}</span>{{end}}
-            <span class="row-meta data-line">{{if .LocationPath}}<span class="truncate">{{.LocationPath}}</span>{{else}}<span class="txt">{{T "common.unassigned"}}</span>{{end}}{{if $removed}}<span class="txt">{{T "lifecycle.removed"}}</span>{{else if $archived}}<span class="txt">{{T "lifecycle.archived"}}</span>{{else}}{{template "status-word" .Status}}{{end}}{{if ne .Quantity 1}}<span>×{{.Quantity}}</span>{{end}}{{with .FirstTag}}<span class="truncate">{{.}}</span>{{end}}</span>
+            {{with .ModelNumber}}<span class="data model">{{.}}</span>{{end}}
+            <span class="row-meta data">{{if .LocationPath}}<span class="truncate">{{.LocationPath}}</span>{{else}}<span class="txt">{{T "common.unassigned"}}</span>{{end}}{{if $removed}}<span class="txt">{{T "lifecycle.removed"}}</span>{{else if $archived}}<span class="txt">{{T "lifecycle.archived"}}</span>{{else}}{{template "status-word" .Status}}{{end}}{{if ne .Quantity 1}}<span>×{{.Quantity}}</span>{{end}}{{with .FirstTag}}<span class="truncate">{{.}}</span>{{end}}</span>
           </td>
           <td class="loc">{{if .LocationPath}}{{if .LocationSlug.Valid}}<a href="/{{.LocationSlug.String}}" title="{{.LocationPath}}">{{if .LocationName.Valid}}{{.LocationName.String}}{{else}}{{.LocationPath}}{{end}}</a>{{else}}{{.LocationPath}}{{end}}{{else}}<span class="muted">{{T "common.unassigned"}}</span>{{end}}</td>
           <td>{{if $removed}}<span class="pill s-neutral"><span class="dot"></span>{{T "lifecycle.removed"}}</span>{{else if $archived}}<span class="pill s-neutral"><span class="dot"></span>{{T "lifecycle.archived"}}</span>{{else}}{{template "status" .Status}}{{end}}</td>
@@ -136,5 +136,4 @@
     <button class="btn ghost compact" type="button" data-bulk-clear>{{T "common.clear"}}</button>
   </div>
 </div>
-{{if .LabelPrinting}}{{template "label_dialog" .}}{{end}}
 {{end}}

@@ -11,10 +11,12 @@
   <script src="{{asset "js/theme.js"}}"></script>
   <link rel="stylesheet" href="{{asset "css/lucio.css"}}">
   <link rel="stylesheet" href="{{asset "css/solis.css"}}">
+  {{if .IsAuthenticated}}<link rel="stylesheet" href="{{asset "css/labels.css"}}">{{end}}
   {{template "solis-i18n" .}}
   {{block "head" .}}{{end}}
   <script src="{{asset "js/lucio.js"}}" defer></script>
   <script src="{{asset "js/solis.js"}}" defer></script>
+  {{if .IsAuthenticated}}<script src="{{asset "js/labels.js"}}" defer></script>{{end}}
   {{block "scripts" .}}{{end}}
 </head>
 <body>
@@ -54,6 +56,7 @@
   </div>
   {{template "qr_dialog" .}}
   {{template "move-dialog" .}}
+  {{template "label_dialog" .}}
 {{else}}
   <div class="shell">
     <header class="topbar">

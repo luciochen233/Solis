@@ -35,6 +35,7 @@ svg.i.lg, .menu-button svg.i { width: 20px; height: 20px; }
 .bulkbar { position: sticky; bottom: var(--lucio-space-4); z-index: 40; display: flex; align-items: center; gap: var(--lucio-space-3); flex-wrap: wrap; margin-top: var(--lucio-space-4); padding: var(--lucio-space-2) var(--lucio-space-2) var(--lucio-space-2) var(--lucio-space-4); background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--lucio-radius-md); box-shadow: var(--shadow-pop); }
 .bulkbar .msg { flex: 1; margin: 0; font: 400 12px/1.4 var(--lucio-font-mono); letter-spacing: 0.04em; color: var(--fg-muted); }
 .bulkbar .row { gap: var(--lucio-space-2); }
+.bulkbar .menu-list { top: auto; bottom: calc(100% + var(--lucio-space-1)); }   /* the bar sits at the bottom: menus open upwards */
 @media (max-width: 767px) {
   .bulkbar { position: fixed; left: var(--lucio-space-4); right: var(--lucio-space-4); bottom: var(--lucio-space-4); margin: 0; padding-bottom: calc(var(--lucio-space-2) + env(safe-area-inset-bottom)); }
   .bulkbar .msg { flex-basis: 100%; }
@@ -47,9 +48,17 @@ svg.i.lg, .menu-button svg.i { width: 20px; height: 20px; }
 /* ---- tags: neutral; a link form; the stored colour only as an 8px swatch (set by solis.js) */
 a.tag { text-decoration: none; transition: border-color var(--lucio-motion-fast) var(--lucio-ease-standard); }
 a.tag:hover { border-color: var(--border-strong); }
-.tag .sw, .sw[data-color] { display: inline-block; width: 8px; height: 8px; flex: none; background: var(--sw, transparent); outline: 1px solid var(--border-strong); outline-offset: -1px; }
+.sw { display: inline-block; width: 8px; height: 8px; flex: none; background: var(--sw, transparent); outline: 1px solid var(--border-strong); outline-offset: -1px; }
+
+/* ---- data: a mono line of facts, counts, sizes, dates (the kit's data type role, muted) */
+.data { margin: 0; font: 400 12px/1.4 var(--lucio-font-mono); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: var(--fg-muted); }
+
+/* ---- colour picker (Tags, drawers): the 8px swatch beside the select */
+.color-pick { display: flex; align-items: center; gap: var(--lucio-space-3); }
+.color-pick .sel { flex: 1; }
 
 /* ---- row menus inside tables: forms in the list, and the last rows open upwards */
+.menu-list { min-width: 208px; }   /* "Delete forever?" with its countdown stays on one line */
 .menu-list form { margin: 0; }
 tr:nth-last-child(-n+2) .menu-list { top: auto; bottom: calc(100% + var(--lucio-space-1)); }
 tr:only-child .menu-list { top: calc(100% + var(--lucio-space-1)); bottom: auto; }
@@ -93,3 +102,23 @@ tr:only-child .menu-list { top: calc(100% + var(--lucio-space-1)); bottom: auto;
 /* ---- toasts that carry an action (Undo, Reload): the button sits under the text */
 .toast .t-actions { display: flex; gap: var(--lucio-space-3); margin-top: var(--lucio-space-1); }
 .toast .t-actions .link-button { font-size: 14px; }
+
+/* ---- locations (Locations page and a location's page, locations.js): the live status line,
+   dragging, the location dialog */
+#loc-status, .grid-status { margin: 0 0 var(--lucio-space-3); }
+#loc-status:empty, .grid-status:empty { display: none; }
+#loc-status.is-live, .grid-status.is-live {
+  position: fixed; z-index: 80; left: 50%; bottom: var(--lucio-space-5); transform: translateX(-50%);
+  width: max-content; max-width: calc(100vw - var(--lucio-space-6)); margin: 0; padding: var(--lucio-space-2) var(--lucio-space-4);
+  background: var(--bg-raised); color: var(--fg); border: 1px solid var(--border); border-radius: var(--lucio-radius-md); box-shadow: var(--shadow-pop);
+}
+body.is-dragging, body.is-dragging * { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+.loc-dialog .grid-fields { display: grid; gap: var(--lucio-space-3); margin-top: var(--lucio-space-3); padding-left: calc(18px + var(--lucio-space-2)); }
+.loc-dialog code { font: 400 14px/1.5 var(--lucio-font-mono); background: var(--bg-2); padding: 0 var(--lucio-space-1); border-radius: var(--lucio-radius-sm); overflow-wrap: anywhere; }
+.loc-dialog [data-web-address] { display: block; }
+
+/* ---- a location's public page (location_public.html, guest layout): name and description only */
+.place-public { max-width: 34rem; margin: 0 auto; display: grid; gap: var(--lucio-space-3); padding-top: var(--lucio-space-4); }
+.place-public .eyebrow { margin: 0; }
+.place-public h1 { overflow-wrap: anywhere; }
+.place-public-desc { margin: 0; color: var(--fg-muted); white-space: pre-line; overflow-wrap: anywhere; }

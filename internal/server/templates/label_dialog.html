@@ -1,15 +1,14 @@
 {{/* The label printer's icon, for print buttons on other pages (Lucide printer). */}}
 {{define "label_icon"}}{{template "icon-printer"}}{{end}}
 
-{{/* The print dialog for a label service ([[labels.targets]]). Self-contained: it brings its
-     stylesheet, its strings and labels.js, so a page needs only {{template "label_dialog" .}}.
+{{/* The print dialog for a label service ([[labels.targets]]). base.html renders it once on
+     every signed-in page and loads labels.css and labels.js in the head; pages never include it.
      Any page opens it with
        document.dispatchEvent(new CustomEvent('solis:print-labels', {detail: {ids: [3, 4]}}))
      (solis.js does that for data-print-items buttons). Without a label service it renders only
-     the strings and the script, and the event says so in a toast. The label itself is drawn
+     the strings, and the event says so in a toast. The label itself is drawn
      by the service: this shows the bitmap it returns. Signed-in pages only. */}}
 {{define "label_dialog"}}{{if .IsAuthenticated}}
-<link rel="stylesheet" href="{{asset "css/labels.css"}}">
 <script type="application/json" data-i18n>{{TMap "labels."}}</script>
 {{if .LabelPrinting}}
 <dialog id="label-dialog" class="dialog wide label-dialog" aria-labelledby="label-dialog-title">
@@ -66,7 +65,6 @@
   </div>
 </dialog>
 {{end}}
-<script src="{{asset "js/labels.js"}}" defer></script>
 {{end}}{{end}}
 
 {{define "icon-labels-chevron-left"}}<svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m15 18-6-6 6-6"/></svg>{{end}}

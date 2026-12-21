@@ -32,7 +32,7 @@
   "shortener.item_managed": "Change the item to change its link.",
   "shortener.edit": "Edit",
   "shortener.archive": "Archive",
-  "shortener.unarchive": "Unarchive",
+  "shortener.unarchive": "Restore",
   "shortener.remove": "Remove",
   "shortener.restore": "Restore",
   "shortener.delete_forever": "Delete forever",
@@ -65,7 +65,6 @@
   "print.selection": "Selection",
   "print.select_all": "Select all",
   "print.selected": "%d selected",
-  "print.none_selected": "None selected",
   "print.print_printer": "Print on label printer",
   "print.print_printer_short": "Label printer",
   "print.print_sheet": "Printable sheet",
@@ -154,12 +153,10 @@
   "labels.state.still_printing": "Still printing",
   "labels.state.failed": "Failed",
   "labels.state.online": "Online",
-  "labels.state.offline": "Offline",
   "labels.state.printer_offline": "Printer offline",
   "labels.state.not_sure": "Not sure it started",
   "labels.state.not_printed": "Not printed",
   "labels.state.signed_out": "Signed out",
-  "labels.state.no_preview": "No preview",
   "labels.job.unconfirmed": "Very likely printed: everything was sent, but the printer did not confirm the end. Look at the paper before printing again.",
   "labels.job.failed": "Nothing was printed: %s",
   "labels.job.lost": "Lost contact with the label service while it was printing. The label may have printed: look at the paper before printing again.",
@@ -169,7 +166,5 @@
   "labels.over_limit": "%d labels; the printer takes %d in one print. Pick fewer.",
   "labels.off": "Label printing is off",
   "labels.off_body": "No label printer is set up in Solis's config. The Labels page can still make a printable sheet.",
-  "labels.bg_title": "Label printing",
-  "labels.bg_printed": "The labels you sent have printed.",
-  "labels.bg_progress": "Printing goes on; you will see the result here."
+  "labels.bg_printed": "The labels you sent have printed."
 }

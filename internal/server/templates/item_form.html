@@ -151,7 +151,7 @@
         {{if $it.ImagePath}}<img class="thumb" id="photo-current" src="/uploads/{{$it.ImagePath}}" alt="{{T "assets.form.photo_alt"}}" data-photo-current>{{else}}<p class="thumb-empty" data-photo-current>{{T "assets.form.no_photo"}}</p>{{end}}
         <img class="thumb" id="photo-preview" alt="{{T "assets.form.photo_new_alt"}}" hidden>
       </div>
-      <p class="data-line file-info" id="image-info" hidden></p>
+      <p class="data file-info" id="image-info" hidden></p>
       <p class="help err" id="image-err" hidden></p>
       <div class="row file-actions">
         <input class="visually-hidden file-input" id="image" name="image" type="file" accept="image/jpeg,image/png,image/webp" data-file="photo" data-max-mb="{{$v.MaxMB}}" aria-describedby="image-info image-err">
@@ -164,9 +164,9 @@
     <section class="card file-card" aria-labelledby="sec-receipt">
       <h2 class="lbl sec-title" id="sec-receipt">{{T "assets.form.receipt"}}</h2>
       {{if $it.ReceiptPath}}
-      <div class="list-row receipt-row"><span class="data-line">{{if $v.ReceiptPDF}}PDF{{else}}{{T "assets.form.receipt_image"}}{{end}}</span><a href="/uploads/{{$it.ReceiptPath}}" target="_blank" rel="noopener">{{T "assets.form.receipt_open"}}</a></div>
+      <div class="list-row receipt-row"><span class="data">{{if $v.ReceiptPDF}}PDF{{else}}{{T "assets.form.receipt_image"}}{{end}}</span><a href="/uploads/{{$it.ReceiptPath}}" target="_blank" rel="noopener">{{T "assets.form.receipt_open"}}</a></div>
       {{else}}<p class="thumb-empty small" data-receipt-empty>{{T "assets.form.no_receipt"}}</p>{{end}}
-      <p class="data-line file-info" id="receipt-info" hidden></p>
+      <p class="data file-info" id="receipt-info" hidden></p>
       <p class="help err" id="receipt-err" hidden></p>
       <div class="row file-actions">
         <input class="visually-hidden file-input" id="receipt" name="receipt" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" data-file="receipt" data-max-mb="{{$v.MaxMB}}" aria-describedby="receipt-info receipt-err">

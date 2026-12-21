@@ -1,46 +1,10 @@
 {
-  "app.title.assets": "资产 · Solis",
-
-  "items.model_prefix": "型号",
-
-  "items.detail.title": "资产详情",
-  "items.detail.edit": "编辑资产",
-  "items.detail.back_list": "返回列表",
-  "items.detail.back_dir": "返回目录",
-  "items.detail.description": "描述",
-  "items.detail.no_description": "此资产暂无描述。",
-  "items.detail.quantity": "数量",
-  "items.detail.model_number": "型号",
-  "items.detail.serial_number": "序列号",
-  "items.detail.photo": "资产照片",
-  "items.detail.no_photo": "暂无照片",
-  "items.detail.receipt": "收据 / 发票",
-  "items.detail.no_receipt": "暂无收据文档",
-  "items.detail.open_doc": "打开文档",
-  "items.detail.custom_fields": "自定义资产元数据",
-  "items.detail.no_custom": "此资产未定义自定义元数据字段。",
-  "items.detail.label": "资产标签",
-  "items.detail.label_alt": "此物品的标签",
-  "items.detail.qr": "资产标签二维码",
-  "items.detail.download_qr": "下载二维码",
-  "items.detail.no_short_url": "暂无关联短链接。",
-  "items.detail.purchase_context": "购买信息",
-  "items.detail.purchase_price": "购买价格",
-  "items.detail.supplier": "供应商 / 经销商",
-  "items.detail.purchase_date": "购买日期",
-  "items.detail.warranty_period": "保修期",
-  "items.detail.months": "个月",
-  "items.detail.assigned_location": "所在位置",
+  "app.title.assets": "资产 · Solis"
 
 
 
 
 
-  "labels.print_label": "打印标签",
-  "labels.print_selected": "打印标签",
-  "labels.select_all": "全选以打印标签",
-  "labels.select_item": "选中以打印标签",
-  "labels.col.select": "标签",
-  "items.birthday": "生日",
-  "items.birthday.missing": "尚未记录"
+
+
 }

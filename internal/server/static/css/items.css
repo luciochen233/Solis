@@ -1,7 +1,6 @@
 /* Assets list (items_list.html). Kit variables only; on top of lucio.css and solis.css. */
 
-.data-line { font: 400 12px/1.4 var(--lucio-font-mono); letter-spacing: 0.04em; color: var(--fg-muted); }
-.page-head .data-line { margin-top: var(--lucio-space-2); }
+.page-head .data { margin-top: var(--lucio-space-2); }
 
 /* ---- filter bar: search grows; the selects and the check sit beside it (behind "Filters" on phones) */
 .items-filter { align-items: center; }

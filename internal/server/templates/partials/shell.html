@@ -40,8 +40,8 @@
 {{/* A tag with its stored colour as an 8px swatch (Tags page and drawer cards only). solis.js paints it. Argument: a db.Tag. */}}
 {{define "tag-swatch"}}<span class="tag"><span class="sw" data-color="{{.Color}}" aria-hidden="true"></span>{{.Name}}</span>{{end}}
 
-{{/* The toast host and the toast render prepared (from s.flash). Argument: the page's PageData. lucio.js times it out and wires the close button. */}}
-{{define "toasts"}}<div id="toasts" aria-live="polite">{{with .Toast}}<div class="toast {{$.ToastClass}}" role="{{if eq $.ToastClass "s-danger"}}alert{{else}}status{{end}}"><span class="ico">{{template "icon-state" $.ToastClass}}</span><div><p class="a-title">{{.}}</p></div><button class="x" type="button" aria-label="{{T "common.dismiss"}}">{{template "icon-close"}}</button></div>{{end}}</div>{{end}}
+{{/* The toast host and the toast render prepared (from s.flash). Argument: the page's PageData. lucio.js times it out and wires the close button. The host has no aria-live: each toast is its own live region (role status or alert), so it is announced once. */}}
+{{define "toasts"}}<div id="toasts">{{with .Toast}}<div class="toast {{$.ToastClass}}" role="{{if eq $.ToastClass "s-danger"}}alert{{else}}status{{end}}"><span class="ico">{{template "icon-state" $.ToastClass}}</span><div><p class="a-title">{{.}}</p></div><button class="x" type="button" aria-label="{{T "common.dismiss"}}">{{template "icon-close"}}</button></div>{{end}}</div>{{end}}
 
 {{/* Strings solis.js needs (Solis.t). A page adds its own with
      <script type="application/json" data-i18n>{{TMap "home."}}</script> in its "head" block. */}}

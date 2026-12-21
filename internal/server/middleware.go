@@ -7,10 +7,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -285,7 +285,7 @@ func (srv *Server) limitUpload(next http.HandlerFunc) http.HandlerFunc {
 		if err := r.ParseMultipartForm(4 << 20); err != nil && !errors.Is(err, http.ErrNotMultipart) {
 			var maxErr *http.MaxBytesError
 			if errors.As(err, &maxErr) {
-				http.Error(w, fmt.Sprintf("Upload exceeds the %d MB limit", srv.cfg.Upload.MaxSize), http.StatusRequestEntityTooLarge)
+				srv.uploadTooBig(w, r)
 			} else {
 				http.Error(w, "Invalid upload", http.StatusBadRequest)
 			}
@@ -293,6 +293,14 @@ func (srv *Server) limitUpload(next http.HandlerFunc) http.HandlerFunc {
 		}
 		next(w, r)
 	}
+}
+
+// uploadTooBig sends an item form whose files are over [upload] max_size_mb
+// back to the form (a GET of the same path) with a toast, instead of a bare
+// 413 page. What was typed is lost; the toast says why.
+func (srv *Server) uploadTooBig(w http.ResponseWriter, r *http.Request) {
+	srv.flash(w, flashDanger, "toast.item.upload_too_big", strconv.FormatInt(srv.cfg.Upload.MaxSize, 10))
+	http.Redirect(w, r, r.URL.Path, http.StatusSeeOther)
 }
 
 // isUploadRoute matches the item forms, which carry file uploads and get

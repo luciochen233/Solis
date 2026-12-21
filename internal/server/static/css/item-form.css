@@ -1,6 +1,5 @@
 /* Item form, new and edit (item_form.html). Kit variables only; on top of lucio.css and solis.css. */
 
-.data-line { font: 400 12px/1.4 var(--lucio-font-mono); letter-spacing: 0.04em; color: var(--fg-muted); margin: 0; }
 .form-head .crumb a { color: inherit; text-decoration: none; }
 .form-head .crumb a:hover { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; }
 .form-head h1 { overflow-wrap: anywhere; }

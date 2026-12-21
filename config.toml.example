@@ -19,11 +19,15 @@ trust_proxy = false
 proxy_hops = 1
 # Maximum number of in-flight HTTP requests before returning 503.
 max_concurrent = 64
-# Whether visitors who are NOT logged in can open an item page by URL — e.g.
-# someone who finds a lost item and scans its QR label. They see the item's
-# name, status and description, nothing else. Item slugs are short and derived
-# from the item ID, so anyone can enumerate these pages: keep sensitive details
-# out of names and descriptions, or set this to false to require a login.
+# Whether visitors who are NOT logged in can open an item's page — e.g.
+# someone who finds a lost item and scans its QR label. They get the finder's
+# page at /s/<slug>, which stays the URL they see (a guest who opens
+# /<location>/<slug> is sent to /s/<slug>, so the location is never shown):
+# the item's name, its public note, the date it came to you, whether it is
+# missing, your [found] contact and an "I found this" button. Nothing else.
+# Item slugs are short and derived from the item ID, so anyone can enumerate
+# these pages: keep sensitive details out of names and public notes, or set
+# this to false to require a login.
 public_items = true
 # Whether visitors who are NOT logged in can open a location page (its name and
 # description only, never its contents). Not needed for the lost-item case.

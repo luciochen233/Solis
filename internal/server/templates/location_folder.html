@@ -1,21 +1,14 @@
 {{define "title"}}{{TF "location.title" .CurrentLocation.Name}}{{end}}
 
-{{define "head"}}{{if .View}}<link rel="stylesheet" href="{{asset "css/location.css"}}">
-<script type="application/json" data-i18n>{{TMap "locjs."}}</script>{{end}}{{end}}
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/location.css"}}">
+<script type="application/json" data-i18n>{{TMap "locjs."}}</script>{{end}}
 
-{{define "scripts"}}{{if .View}}<script src="{{asset "js/locations.js"}}" defer></script>
+{{define "scripts"}}<script src="{{asset "js/locations.js"}}" defer></script>
 <script src="{{asset "js/location.js"}}" defer></script>
-{{if .View.Node.IsArray}}<script src="{{asset "js/drawers.js"}}" defer></script>{{end}}{{end}}{{end}}
+{{if .View.Node.IsArray}}<script src="{{asset "js/drawers.js"}}" defer></script>{{end}}{{end}}
 
-{{define "content"}}{{if .View}}{{template "owner" .}}{{else}}
-{{/* A guest (or another user) sees the name and the description, never what is kept here. */}}
-<div class="page-head">
-  <div>
-    <h1>{{.CurrentLocation.Name}}</h1>
-    {{with .CurrentLocation.Description}}<p>{{.}}</p>{{end}}
-  </div>
-</div>
-{{end}}{{end}}
+{{/* A location's page as its owner sees it (handleFolderView). A guest gets location_public.html. */}}
+{{define "content"}}{{template "owner" .}}{{end}}
 
 {{define "owner"}}{{$v := .View}}{{$n := $v.Node}}{{$removed := eq $n.LifecycleState "removed"}}
 <div class="page-head loc-head">
@@ -141,7 +134,7 @@
       <a class="card" href="/{{.Slug}}"{{if not $cr}} data-drag-handle data-drag-kind="location" data-id="{{.ID}}" data-name="{{.Name}}" data-descendants="{{.DescendantIDs}}"{{end}}>
         <span class="name">{{.Name}}</span>
         <span class="card-tags">{{if .IsArray}}<span class="tag">{{TF "locations.grid_tag" .GridRows .GridCols}}</span>{{end}}{{if and $n.IsArray (not .IsDrawer) .Color}}<span class="tag">{{T "drawer.no_cell"}}</span>{{end}}{{template "lifecycle" .LifecycleState}}</span>
-        <span class="data">{{Tn "locations.n_items" .Total}}{{if .Children}} · {{Tn "locations.sub_n" (len .Children)}}{{end}}</span>
+        <span class="data"><span data-card-count data-n="{{.Total}}">{{Tn "locations.n_items" .Total}}</span>{{if .Children}} · {{Tn "locations.sub_n" (len .Children)}}{{end}}</span>
       </a>
       <div class="menu">
         <button class="btn ghost icon-only compact" type="button" data-menu aria-haspopup="menu" aria-expanded="false" aria-label="{{TF "locations.actions_for" .Name}}">{{template "icon-ellipsis"}}</button>

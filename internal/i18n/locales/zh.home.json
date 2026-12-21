@@ -71,7 +71,7 @@
   "home.toast.moved_one": "已把 1 件移到 %s",
   "home.toast.from": "来自 %s。",
   "home.toast.and_more": "%s 和另外 %d 个位置",
-  "home.toast.back": "已移回。",
+  "home.toast.back": "已移回",
   "home.toast.status": "已把 %d 件标为 %s",
   "home.toast.status_one": "已把 1 件标为 %s",
   "home.toast.status_back": "状态已改回。",

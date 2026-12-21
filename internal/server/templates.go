@@ -1,7 +1,6 @@
 package server
 
 import (
-	"database/sql"
 	"embed"
 	"fmt"
 	"html/template"
@@ -11,9 +10,7 @@ import (
 	"path"
 	"sort"
 	"strings"
-	"time"
 
-	"Solis/internal/db"
 	"Solis/internal/i18n"
 )
 
@@ -79,7 +76,7 @@ func statusKey(status string) string {
 }
 
 // templateFuncs lets a file of this package add template funcs of its own
-// from an init() (brandcolors.go does): templateFuncs["inkFor"] = inkFor.
+// from an init() (brandcolors.go does): templateFuncs["drawerColors"] = ….
 // They are merged into every set; a name here never replaces a built-in one.
 var templateFuncs = template.FuncMap{}
 
@@ -100,54 +97,6 @@ func builtinFuncs() template.FuncMap {
 		"statusClass": statusClass,
 		"statusKey":   statusKey,
 		"statuses":    func() []string { return itemStatuses },
-		"safeJS": func(s string) template.JS {
-			return template.JS(s)
-		},
-		"formatPrice": func(p any) string {
-			switch v := p.(type) {
-			case float64:
-				return fmt.Sprintf("$%.2f", v)
-			case sql.NullFloat64:
-				if v.Valid {
-					return fmt.Sprintf("$%.2f", v.Float64)
-				}
-			}
-			return ""
-		},
-		"formatDate": func(d any) string {
-			if d == nil {
-				return ""
-			}
-			switch v := d.(type) {
-			case string:
-				if v == "" {
-					return ""
-				}
-				t, err := time.Parse("2006-01-02 15:04:05", v)
-				if err == nil {
-					return t.Format("Jan 02, 2006")
-				}
-				t, err = time.Parse("2006-01-02", v)
-				if err == nil {
-					return t.Format("Jan 02, 2006")
-				}
-				return v
-			case time.Time:
-				if v.IsZero() {
-					return ""
-				}
-				return v.Format("Jan 02, 2006")
-			case sql.NullString:
-				if v.Valid && v.String != "" {
-					t, err := time.Parse("2006-01-02", v.String)
-					if err == nil {
-						return t.Format("Jan 02, 2006")
-					}
-					return v.String
-				}
-			}
-			return ""
-		},
 		"dict": func(values ...interface{}) (map[string]interface{}, error) {
 			if len(values)%2 != 0 {
 				return nil, fmt.Errorf("invalid dict call")
@@ -162,16 +111,7 @@ func builtinFuncs() template.FuncMap {
 			}
 			return dict, nil
 		},
-		"mapURL":  MapURL,
-		"ipPlace": func(r db.FoundReport) string { return IPPlace(&r) },
-		"hasTag": func(itemTags []db.Tag, tagID int64) bool {
-			for _, t := range itemTags {
-				if t.ID == tagID {
-					return true
-				}
-			}
-			return false
-		},
+		"mapURL": MapURL,
 	}
 }
 

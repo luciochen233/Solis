@@ -244,11 +244,15 @@ type ServerConfig struct {
 	// MaxConcurrent caps the number of in-flight requests (503 beyond it).
 	MaxConcurrent int `toml:"max_concurrent"`
 	// PublicItems controls whether visitors who are not logged in can open an
-	// item page by URL — e.g. someone who finds a lost item and scans its QR
-	// label. They see the item's name, status and description, nothing else.
-	// Item slugs are short and derived from the item ID, so these pages can
-	// be enumerated: keep anything sensitive out of names and descriptions,
-	// or set this to false to require a login.
+	// item's page — e.g. someone who finds a lost item and scans its QR label.
+	// They get the finder's page at /s/<slug>, which stays the URL they see
+	// (a guest on /<location>/<slug> is sent to /s/<slug>, so the location is
+	// never shown): the item's name, its public note, the date it came to its
+	// owner, whether it is missing, the owner's [found] contact and the
+	// "I found this" report. Nothing else. Item slugs are short and derived
+	// from the item ID, so these pages can be enumerated: keep anything
+	// sensitive out of names and public notes, or set this to false to
+	// require a login.
 	PublicItems bool `toml:"public_items"`
 	// PublicLocations controls whether visitors who are not logged in can
 	// open a location page (its name and description; never its contents).

@@ -929,8 +929,7 @@
   }
 
   // "Move location to…": not optimistic (the board's structure changes and the server checks
-  // for cycles); the page reloads and shows the toast with Undo.
-  var PLACE_KEY = 'solis-home-placemove';
+  // for cycles); the page reloads and shows the toast with Undo (solis.js, kind 'location').
   function movePlace(id) {
     var p = places[id];
     if (!p) return;
@@ -940,27 +939,12 @@
       var to = place.id ? String(place.id) : '';
       if (to === fromParent) return;
       S.post('/admin/locations/move', { location_id: id, parent_id: to }).then(function () {
-        try { sessionStorage.setItem(PLACE_KEY, JSON.stringify({ id: id, name: p.name, from: fromParent, to: to, toName: place.id ? place.path || place.name : '' })); } catch (e) {}
-        location.reload();
+        var title = to ? t('home.toast.place_moved', p.name, place.path || place.name) : t('home.toast.place_top', p.name);
+        S.reloadWithUndo({ kind: 'location', id: Number(id), parent: fromParent ? Number(fromParent) : 0, title: title });
       }, function (err) {
         L.toast(t('home.toast.place_failed', p.name), 'danger', err && err.message ? err.message : '');
       });
     });
-  }
-  function showPlaceMoveToast() {
-    var raw = null;
-    try { raw = sessionStorage.getItem(PLACE_KEY); sessionStorage.removeItem(PLACE_KEY); } catch (e) {}
-    if (!raw) return;
-    var op;
-    try { op = JSON.parse(raw); } catch (e) { return; }
-    if (!op || !op.id) return;
-    var title = op.to ? t('home.toast.place_moved', op.name, op.toName) : t('home.toast.place_top', op.name);
-    S.actionToast(title, 'success', '', op.undone ? [] : [{ label: t('common.undo'), run: function () {
-      S.post('/admin/locations/move', { location_id: op.id, parent_id: op.from }).then(function () {
-        try { sessionStorage.setItem(PLACE_KEY, JSON.stringify({ id: op.id, name: op.name, from: op.to, to: op.from, toName: placePath(op.from), undone: true })); } catch (e) {}
-        location.reload();
-      }, function (err) { L.toast(t('home.toast.place_failed', op.name), 'danger', err && err.message ? err.message : ''); });
-    } }]);
   }
 
   // ------------------------------------------------------------------ drag and drop (fine pointers)
@@ -1079,7 +1063,6 @@
   recount();
   applyFilter(false);
   updateBar(false);
-  showPlaceMoveToast();
 
   // For tests and the console: the same paths the interface uses.
   window.SolisHome = { move: move, setStatus: setStatus, undo: function () { if (undoStack.length) undo(undoStack.pop()); }, select: setSelection };

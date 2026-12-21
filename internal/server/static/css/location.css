@@ -1,8 +1,6 @@
 /* A location's own page (/<location-slug>, owner view): crumbs, drawer grid,
    sub-locations, items. locations-tags.md §3.b. Kit variables only. */
 
-.data { margin: 0; font: 400 12px/1.4 var(--lucio-font-mono); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: var(--fg-muted); }
-
 /* ---- header */
 .crumb ol { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--lucio-space-1) var(--lucio-space-2); margin: 0; padding: 0; }
 .crumb li { display: inline-flex; align-items: center; gap: var(--lucio-space-2); min-width: 0; }
@@ -14,19 +12,8 @@
 .loc-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lucio-space-2); }
 .page-head p.loc-facts { margin-top: var(--lucio-space-2); }
 
-/* ---- status line: what a drag or a move is doing; fixed at the bottom while dragging */
-#loc-status { margin: 0 0 var(--lucio-space-3); }
-#loc-status:empty { display: none; }
-#loc-status.is-live, .grid-status.is-live {
-  position: fixed; z-index: 80; left: 50%; bottom: var(--lucio-space-5); transform: translateX(-50%);
-  width: max-content; max-width: calc(100vw - var(--lucio-space-6)); margin: 0; padding: var(--lucio-space-2) var(--lucio-space-4);
-  background: var(--bg-raised); color: var(--fg); border: 1px solid var(--border); border-radius: var(--lucio-radius-md); box-shadow: var(--shadow-pop);
-}
-
 /* ---- drawer grid: one button per cell, one tab stop for the grid (drawers.js) */
 .drawers .section-head .help { max-width: 60ch; }
-.grid-status { margin-bottom: var(--lucio-space-3); }
-.grid-status:empty { display: none; }
 .drawer-scroll { overflow-x: auto; padding: var(--lucio-space-1); margin: calc(-1 * var(--lucio-space-1)); }
 .drawer-grid { --cols: 4; --cell-min: 88px; display: grid; grid-template-columns: repeat(var(--cols), minmax(var(--cell-min), 1fr)); gap: var(--lucio-space-2); }
 .cols-1 { --cols: 1; } .cols-2 { --cols: 2; } .cols-3 { --cols: 3; } .cols-4 { --cols: 4; } .cols-5 { --cols: 5; }
@@ -46,7 +33,6 @@
 .cell:hover { border-color: var(--border-hover); }
 .cell-top { display: flex; align-items: center; justify-content: space-between; gap: var(--lucio-space-2); }
 .cell .cell-code { font: 500 11px/1.4 var(--lucio-font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--fg-muted); }
-.cell .sw { display: inline-block; width: 8px; height: 8px; flex: none; background: var(--sw, transparent); outline: 1px solid var(--border-strong); outline-offset: -1px; }
 .cell-name { font-size: 14px; line-height: 1.4; font-weight: 500; overflow: hidden; overflow-wrap: break-word; hyphens: auto; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .cell-count { font: 400 12px/1.4 var(--lucio-font-mono); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: var(--fg-muted); }
 .cell.slot { background: transparent; border: 1px dashed var(--border-strong); color: var(--fg-muted); grid-template-rows: auto 1fr; }
@@ -67,9 +53,6 @@
 .dm-names:empty { display: none; }
 
 /* colour picker of the drawer dialog: the 8px swatch beside the select */
-.color-pick { display: flex; align-items: center; gap: var(--lucio-space-3); }
-.color-pick .sel { flex: 1; }
-.color-pick .sw { display: inline-block; width: 8px; height: 8px; flex: none; background: var(--sw, transparent); outline: 1px solid var(--border-strong); outline-offset: -1px; }
 
 /* ---- sub-locations: one card per child, the menu beside the link */
 .loc-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--lucio-space-3); }
@@ -98,7 +81,6 @@
 .loc-items td.st-col .row { flex-wrap: nowrap; gap: var(--lucio-space-1); }
 .loc-items tbody tr[data-drag-handle] { touch-action: pan-y; }
 .loc-items tbody tr.is-source { background: var(--accent-wash); }
-body.is-dragging, body.is-dragging * { cursor: grabbing; user-select: none; -webkit-user-select: none; }
 .crumb a.is-target { outline: 2px solid var(--accent-fg); outline-offset: 1px; background: var(--accent-wash); color: var(--fg); }
 
 /* phone width (the table's container): rows are cards with the box at the left, the menu at the right */
@@ -112,11 +94,6 @@ body.is-dragging, body.is-dragging * { cursor: grabbing; user-select: none; -web
   .loc-items td { grid-template-columns: minmax(4.5rem, 30%) 1fr; }
 }
 
-/* ---- the location dialog (same as on the Locations page) */
-.loc-dialog .grid-fields { display: grid; gap: var(--lucio-space-3); margin-top: var(--lucio-space-3); padding-left: calc(18px + var(--lucio-space-2)); }
-.loc-dialog code { font: 400 14px/1.5 var(--lucio-font-mono); background: var(--bg-2); padding: 0 var(--lucio-space-1); border-radius: var(--lucio-radius-sm); overflow-wrap: anywhere; }
-.loc-dialog [data-web-address] { display: block; }
-
 @media (max-width: 599px) {
   .drawer-grid { --cell-min: 64px; }
   .cell { min-height: 72px; padding: var(--lucio-space-2); }
@@ -127,6 +104,3 @@ body.is-dragging, body.is-dragging * { cursor: grabbing; user-select: none; -web
   .loc-card > .menu .btn.icon-only.compact { width: 40px; height: 40px; }
   .loc-card > .menu { top: var(--lucio-space-2); right: var(--lucio-space-2); }
 }
-
-/* "Delete forever?" with its countdown stays on one line. */
-.menu-list { min-width: 208px; }

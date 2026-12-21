@@ -515,3 +515,51 @@ func TestLabelsSheet(t *testing.T) {
 		t.Error("B's sheet shows A's item")
 	}
 }
+
+// base.html renders the print dialog once on every signed-in page (and loads
+// labels.js and labels.css once); no page includes it again, and guests never
+// get it.
+func TestLabelDialogOncePerPage(t *testing.T) {
+	s, _ := labelTestServer(t, nil)
+	id, _ := addItem(t, s, "Blue umbrella")
+	item, _ := s.db.GetItem(1, id)
+	cookie := sessionCookie(t, s)
+	mux := s.routes()
+	page := s.itemPageURL(1, item)
+	loc := strings.Split(page, "/")[1]
+	for _, p := range []string{"/admin", "/admin/items", "/admin/items/new", "/admin/locations", "/admin/tags", "/admin/shortener", "/admin/print", "/admin/found", page, "/" + loc, "/no-such/page/x"} {
+		body := get(mux, p, cookie).Body.String()
+		for _, one := range []string{`id="label-dialog"`, `js/labels.js`, `css/labels.css`} {
+			if n := strings.Count(body, one); n != 1 {
+				t.Errorf("%s: %s appears %d times, want once", p, one, n)
+			}
+		}
+	}
+	slug := strings.Split(page, "/")[2]
+	for _, p := range []string{"/s/" + slug, "/admin/login", "/no-such/page/x"} {
+		if body := get(mux, p).Body.String(); strings.Contains(body, `id="label-dialog"`) || strings.Contains(body, "js/labels.js") {
+			t.Errorf("guest page %s carries the print dialog", p)
+		}
+	}
+}
+
+// A guest on a location's page (public_locations on) gets the public page:
+// its name and description on the guest layout, nothing kept there.
+func TestGuestLocationPage(t *testing.T) {
+	s := webTestServer(t, func(c *config.Config) { c.Server.PublicLocations = true })
+	loc, err := s.db.CreateLocation(1, "Hall closet", "By the front door", sql.NullInt64{}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = s.db.CreateItem(1, &db.Item{Name: "Secret umbrella", Quantity: 1, Status: "In Use", LocationID: sql.NullInt64{Int64: loc.ID, Valid: true}}, nil)
+	rec := get(s.routes(), "/"+loc.Slug)
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK || !strings.Contains(body, `class="place-public"`) || !strings.Contains(body, "Hall closet") || !strings.Contains(body, "By the front door") {
+		t.Fatalf("guest location page: %d %.300s", rec.Code, body)
+	}
+	for _, leak := range []string{"Secret umbrella", "data-drop-location", "loc-dialog", `class="sidebar"`} {
+		if strings.Contains(body, leak) {
+			t.Errorf("guest location page shows %q", leak)
+		}
+	}
+}

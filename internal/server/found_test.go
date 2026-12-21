@@ -558,7 +558,7 @@ func TestFoundReportsPage(t *testing.T) {
 	body = get(mux, "/admin/found", cookie).Body.String()
 	for _, want := range []string{"Needs a look · 2", "Camera bag", "at the station", `href="tel:&#43;442079460958"`, `href="sms:&#43;442079460958"`,
 		`href="mailto:finder@example.test?subject=About%20the%20Camera%20bag%20you%20found"`, "UA-Phone/2", "No message", "Not shared",
-		`action="/admin/found/handled/`, `data-confirm="Delete for good?"`, `datetime="`} {
+		`action="/admin/found/handled/`, `data-confirm="Delete forever?"`, `datetime="`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("list lacks %q", want)
 		}

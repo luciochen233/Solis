@@ -6,7 +6,7 @@
 {{define "head"}}<link rel="stylesheet" href="{{asset "css/found.css"}}">{{end}}
 {{define "scripts"}}<script src="{{asset "js/found.js"}}" defer></script>{{end}}
 
-{{define "guest-topbar-end"}}<nav class="lang-switch" aria-label="{{T "found.lang_label"}}">{{range .View.Langs}}<a href="{{.Href}}" hreflang="{{.Code}}" lang="{{.Code}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>{{end}}
+{{define "guest-topbar-end"}}<nav class="lang-switch" aria-label="{{T "found.lang_label"}}">{{range .View.Langs}}<a href="{{.Href}}" hreflang="{{.Code}}" lang="{{.Code}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>{{template "theme-toggle" .}}{{end}}
 
 {{define "content"}}{{$p := .View}}{{$csrf := .CSRFToken}}
 <div class="finder">

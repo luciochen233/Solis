@@ -331,8 +331,9 @@ func TestUploadCapAppliesBeforeFormParse(t *testing.T) {
 		return rec.Code
 	}
 
-	if got := post(4 << 20); got != http.StatusRequestEntityTooLarge || reached {
-		t.Errorf("4 MB upload with a 1 MB cap: got %d (handler reached: %v), want 413", got, reached)
+	// Over the cap: back to the form with a toast (303), the handler never reached.
+	if got := post(4 << 20); got != http.StatusSeeOther || reached {
+		t.Errorf("4 MB upload with a 1 MB cap: got %d (handler reached: %v), want 303", got, reached)
 	}
 	if got := post(64 << 10); got != http.StatusOK || !reached {
 		t.Errorf("small upload: got %d (handler reached: %v), want 200", got, reached)

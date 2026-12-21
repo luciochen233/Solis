@@ -18,7 +18,8 @@
 //   <button data-print-items="3,4" | "selection:g">
 //                                               asks for the label dialog ("solis:print-labels")
 // From script: Solis.t, Solis.tn, Solis.post, Solis.moveTo, Solis.pickPlace, Solis.setStatus,
-// Solis.undoToast, Solis.undo, Solis.selection, Solis.clearSelection, Solis.printLabels.
+// Solis.undoToast, Solis.undo, Solis.reloadWithUndo, Solis.reloadWithToast, Solis.selection,
+// Solis.clearSelection, Solis.printLabels.
 (function () {
   'use strict';
 
@@ -122,7 +123,7 @@
       close);
     close.addEventListener('click', function () { lucio.dismissToast(el); });
     var host = doc.getElementById('toasts');
-    if (!host) { host = lucio.h('div', { id: 'toasts', 'aria-live': 'polite' }); doc.body.appendChild(host); }
+    if (!host) { host = lucio.h('div', { id: 'toasts' }); doc.body.appendChild(host); }   // each toast is its own live region
     host.appendChild(el);
     el._lucioWatched = true;   // lucio.js leaves its timing to us
     if (kind === 'success' || kind === 'info') {
@@ -138,11 +139,22 @@
   }
 
   // An undoable operation is data, so it survives a page reload:
-  //   {kind: 'move',   moves:   [{id, location_id}], title, body}
-  //   {kind: 'status', changes: [{id, status}],      title, body}
+  //   {kind: 'move',     moves:   [{id, location_id}], title, body}
+  //   {kind: 'status',   changes: [{id, status}],      title, body}
+  //   {kind: 'location', id, parent, title, body}      a location moved under another
+  //                                                    (parent 0 = top level); undo reloads
   function runUndo(op) {
     if (!op) return Promise.resolve(null);
     if (lastUndo === op) lastUndo = null;
+    if (op.kind === 'location') {
+      return post('/admin/locations/move', { location_id: op.id, parent_id: op.parent || 0 }).then(function (answer) {
+        reloadWithToast(t('js.location_back'));
+        return answer;
+      }, function (err) {
+        failToast('js.location_back_failed', err);
+        return null;
+      });
+    }
     var req = op.kind === 'move'
       ? api('POST', '/admin/items/move-many', { moves: op.moves })
       : api('POST', '/admin/items/status-many', { changes: op.changes });
@@ -178,8 +190,9 @@
     try { sessionStorage.setItem(PENDING, JSON.stringify(op)); } catch (e) {}
     location.reload();
   }
-  function reloadWithToast(title) {
-    try { sessionStorage.setItem(PENDING, JSON.stringify({ toast: title })); } catch (e) {}
+  // reloadWithToast(title, kind, body): reloads the page and shows the toast after it.
+  function reloadWithToast(title, kind, body) {
+    try { sessionStorage.setItem(PENDING, JSON.stringify({ toast: title, kind: kind || 'success', body: body || '' })); } catch (e) {}
     location.reload();
   }
   function showPendingUndo() {
@@ -188,7 +201,7 @@
     if (!raw) return;
     try {
       var op = JSON.parse(raw);
-      if (op.toast) L().toast(String(op.toast), 'success'); else undoToast(op);
+      if (op.toast) L().toast(String(op.toast), op.kind || 'success', op.body ? String(op.body) : ''); else undoToast(op);
     } catch (e) {}
   }
 
@@ -582,6 +595,47 @@
     if ((el = closest(t0, '[data-print-items]'))) { e.preventDefault(); printLabels(idsFrom(el.getAttribute('data-print-items'))); return; }
   });
 
+  // ------------------------------------------------------------------ toasts above bottom bars
+
+  // A toast must not cover a bar pinned to the bottom of the screen (the bulk bar, Home's
+  // selection bar, the Labels bar and the form's save bar on phones, or anything marked
+  // data-toast-avoid): while toasts show, the stack is lifted above whichever bar it would
+  // overlap. Inline style set from script is allowed by the strict CSP (CSSOM, not markup).
+  var BOTTOM_BARS = '.bulkbar, .home-selbar, .labels-bar, .form-savebar, [data-toast-avoid]';
+  var liftFrame = 0;
+  function liftToasts() {
+    liftFrame = 0;
+    var host = doc.getElementById('toasts');
+    if (!host) return;
+    host.style.removeProperty('bottom');
+    if (!host.children.length) return;
+    var vh = window.innerHeight;
+    var hr = host.getBoundingClientRect();
+    var top = vh;
+    var bars = doc.querySelectorAll(BOTTOM_BARS);
+    for (var i = 0; i < bars.length; i++) {
+      var b = bars[i];
+      if (b.hidden || closest(b, '[hidden]') || getComputedStyle(b).display === 'none') continue;
+      var r = b.getBoundingClientRect();
+      if (!r.height || r.top >= vh || r.bottom < vh - 200) continue;   // not at the bottom of the screen
+      if (r.right <= hr.left || r.left >= hr.right) continue;            // beside the toasts, not under them
+      top = Math.min(top, r.top);
+    }
+    if (top >= vh) return;
+    var need = vh - top + 8;
+    if (need > (parseFloat(getComputedStyle(host).bottom) || 0)) host.style.setProperty('bottom', need + 'px');
+  }
+  function liftSoon() { if (!liftFrame) liftFrame = requestAnimationFrame(liftToasts); }
+  doc.addEventListener('solis:selection', liftSoon);
+  doc.addEventListener('click', liftSoon);
+  window.addEventListener('scroll', liftSoon, { passive: true });
+  window.addEventListener('resize', liftSoon);
+  function watchToasts() {
+    var host = doc.getElementById('toasts');
+    if (host && window.MutationObserver) new MutationObserver(liftSoon).observe(host, { childList: true });
+    liftSoon();
+  }
+
   // Ctrl/Cmd+Z undoes the latest undoable op, outside text fields.
   doc.addEventListener('keydown', function (e) {
     if (!Solis.undoKey || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || (e.key !== 'z' && e.key !== 'Z')) return;
@@ -602,6 +656,7 @@
     }
     for (var k in groups) syncSelection(k);
     showPendingUndo();
+    watchToasts();
   }
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', init); else init();
 
@@ -610,7 +665,7 @@
     post: post,
     pickPlace: pickPlace, moveTo: moveTo, setStatus: setStatus, loadPlaces: loadPlaces,
     undoToast: undoToast, undo: function () { return runUndo(lastUndo); }, actionToast: actionToast,
-    reloadWithUndo: reloadWithUndo,
+    reloadWithUndo: reloadWithUndo, reloadWithToast: reloadWithToast,
     printLabels: printLabels,
     selection: selection, clearSelection: clearSelection, syncSelection: syncSelection,
     openQR: openQR, paintSwatches: paintSwatches,

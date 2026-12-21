@@ -123,30 +123,15 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 			w.Header().Set("Strict-Transport-Security", "max-age=63072000; includeSubDomains")
 		}
 
-		w.Header().Set("Content-Security-Policy", cspCurrent)
-		// The strict policy the redesign moves to, reported (browser console)
-		// but not enforced until every page is migrated (DECISIONS.md).
-		w.Header().Set("Content-Security-Policy-Report-Only", cspStrict)
+		// No inline script or style anywhere (TestTemplatesHaveNoInlineCode).
+		w.Header().Set("Content-Security-Policy", cspStrict)
 
 		next.ServeHTTP(w, r)
 	})
 }
 
-// cspCurrent is the enforced policy: it still allows inline script and style
-// for the pages that are not migrated yet.
-const cspCurrent = "default-src 'self'; " +
-	"script-src 'self' 'unsafe-inline'; " +
-	"style-src 'self' 'unsafe-inline'; " +
-	"font-src 'self'; " +
-	"img-src 'self' data:; " +
-	"connect-src 'self'; " +
-	"object-src 'none'; " +
-	"base-uri 'none'; " +
-	"form-action 'self'; " +
-	"frame-ancestors 'none'"
-
-// cspStrict is the target: no inline code at all. data: images stay for the
-// item page's label picture (labelface.js); blob: is not allowed.
+// cspStrict is the enforced policy: no inline code at all. data: images stay
+// for the item page's label picture (labelface.js); blob: is not allowed.
 const cspStrict = "default-src 'none'; " +
 	"script-src 'self'; " +
 	"style-src 'self'; " +
