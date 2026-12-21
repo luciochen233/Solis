@@ -159,7 +159,7 @@ func TestBuildHomeEmptyStates(t *testing.T) {
 func TestBuildHomeRowsAndLimits(t *testing.T) {
 	locs := []db.Location{homeLoc(1, "Default Room", 0, "active")}
 	var items []db.BoardItem
-	for i := int64(1); i <= 10; i++ {
+	for i := int64(1); i <= 12; i++ { // 12 > limit 8 + 2 rows of slack
 		items = append(items, homeItem(i, "Item "+string(rune('a'+i)), 1))
 	}
 	items[0].ShortSlug = ""
@@ -168,8 +168,11 @@ func TestBuildHomeRowsAndLimits(t *testing.T) {
 	items[1].TagIDs = []int64{7}
 	v := buildHome(locs, items, nil, 1)
 	p := v.Places[0]
-	if p.HiddenRows != 2 || !p.Items[9].Hidden || p.Items[7].Hidden {
+	if p.HiddenRows != 4 || !p.Items[9].Hidden || p.Items[7].Hidden {
 		t.Errorf("limit: %d hidden", p.HiddenRows)
+	}
+	if q := buildHome(locs, items[:10], nil, 1).Places[0]; q.HiddenRows != 0 {
+		t.Errorf("10 rows are within the slack: %d hidden", q.HiddenRows)
 	}
 	if p.Items[0].Href != "/admin?view=1" || p.Items[1].Href != "/default-room/sI" {
 		t.Errorf("hrefs %q %q", p.Items[0].Href, p.Items[1].Href)
