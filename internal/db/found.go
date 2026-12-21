@@ -104,3 +104,11 @@ func (d *DB) DeleteFoundReport(uid, id int64) error {
 	}
 	return oneRow(res)
 }
+
+// CountOpenFoundReports counts the user's reports that still need a look
+// (handled_at is NULL). It feeds the count beside "Found reports" in the nav.
+func (d *DB) CountOpenFoundReports(uid int64) (int, error) {
+	var n int
+	err := d.Conn.QueryRow("SELECT COUNT(*) FROM found_reports WHERE user_id = ? AND handled_at IS NULL", uid).Scan(&n)
+	return n, err
+}

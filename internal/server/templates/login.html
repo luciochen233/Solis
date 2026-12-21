@@ -1,49 +1,36 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="{{.Lang}}">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{T "app.title.login"}}</title>
-    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-    <meta name="color-scheme" content="dark light">
-    <script>try{var t=localStorage.getItem("solis-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
-    <link rel="stylesheet" href="/static/css/styles.css?v=akari2">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{T "app.title.login"}}</title>
+  <meta name="color-scheme" content="dark light">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="{{asset "brand/favicon.svg"}}" type="image/svg+xml">
+  <script src="{{asset "js/theme.js"}}"></script>
+  <link rel="stylesheet" href="{{asset "css/lucio.css"}}">
+  <link rel="stylesheet" href="{{asset "css/solis.css"}}">
+  <script src="{{asset "js/lucio.js"}}" defer></script>
 </head>
-<body class="login-container">
-    <div class="login-card">
-        <div class="login-header">
-            <div class="brand">
-                <svg class="brand-logo" viewBox="-10 -4 100 108" aria-hidden="true"><path d="M8.5 0V78A13.5 13.5 0 0 0 22 91.5H80" fill="none" stroke="currentColor" stroke-width="17"/><path class="ray" d="M47.6 70.7L71.9 61.1L71.1 58.2L45.2 62.0ZM44.9 61.5L61.2 40.9L59.1 38.8L38.5 55.1ZM38.0 54.8L41.8 28.9L38.9 28.1L29.3 52.4Z" transform="translate(0 22.727) scale(0.7727)"/></svg>
-                <span class="brand-name">Solis</span>
-            </div>
-            <h2 style="font-weight:600;font-size:1.75rem;line-height:1.2;letter-spacing:-0.01em;">{{T "login.title"}}</h2>
-            <p style="color:var(--color-text-muted);font-size:0.9rem;margin-top:0.25rem;">{{T "login.subtitle"}}</p>
-        </div>
-
-        {{if .Error}}
-            <div style="background-color:var(--color-danger-bg); border:1px solid var(--color-danger-border); color:var(--color-text-main); padding:0.75rem 1rem; border-radius:var(--radius-sm); font-size:0.9rem; margin-bottom:1.5rem; font-weight:500; text-align:center;">
-                {{.Error}}
-            </div>
-        {{end}}
-
-        <form action="/admin/login" method="POST">
-            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-            {{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}
-
-            <div class="form-group">
-                <label for="username" class="form-label">{{T "login.username"}}</label>
-                <input type="text" id="username" name="username" class="form-control" placeholder="e.g. admin" required autofocus>
-            </div>
-
-            <div class="form-group" style="margin-bottom: 2rem;">
-                <label for="password" class="form-label">{{T "login.password"}}</label>
-                <input type="password" id="password" name="password" class="form-control" placeholder="••••••••" required>
-            </div>
-
-            <button type="submit" class="btn btn-primary" style="width: 100%; padding: 0.75rem 1.25rem; font-size: 1rem;">
-                {{T "login.submit"}}
-            </button>
-        </form>
-    </div>
+<body>
+<main class="login" id="main">
+  <div class="login-card">
+    {{template "lockup-static"}}
+    <div><h1>{{T "login.title"}}</h1><p class="lede">{{T "login.subtitle"}}</p></div>
+    {{with .Error}}<div class="alert s-danger" role="alert"><span class="ico">{{template "icon-state" "s-danger"}}</span><div><p class="a-title">{{T .}}</p>{{with $.ErrorBody}}<p class="a-body">{{T .}}</p>{{end}}</div></div>{{end}}
+    <form action="/admin/login" method="post">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      {{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}
+      <div class="field"><label for="username">{{T "login.username"}}</label>
+        <input class="ctl" id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></div>
+      <div class="field"><label for="password">{{T "login.password"}}</label>
+        <input class="ctl" id="password" name="password" type="password" autocomplete="current-password" required></div>
+      <button class="btn primary block" type="submit">{{T "login.submit"}}</button>
+    </form>
+    {{if .AccessLogin}}<p class="or">{{T "login.or"}}</p><a class="btn secondary block" href="{{.AccessLoginURL}}">{{T "login.access"}}</a>{{end}}
+    <div class="login-foot">{{template "theme-toggle" .}}</div>
+  </div>
+</main>
+{{template "toasts" .}}
 </body>
 </html>

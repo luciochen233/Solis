@@ -1,0 +1,10 @@
+{{/* Placeholder: the home page agent replaces this file and handleAdminHome (home.go). */}}
+{{define "title"}}{{T "app.title.home"}}{{end}}
+
+{{define "content"}}
+<div class="page-head">
+  <div><h1>{{T "nav.home"}}</h1></div>
+  <div class="actions"><a class="btn secondary" href="/admin/items">{{template "icon-package"}}{{T "nav.assets"}}</a></div>
+</div>
+<div class="empty"><p>{{T "nav.assets"}} · {{T "nav.locations"}}</p><a class="btn secondary" href="/admin/locations">{{T "nav.locations"}}</a></div>
+{{end}}

@@ -1,0 +1,70 @@
+{{/* Shell partials shared by every page (FOUNDATION.md lists them with their arguments).
+     Foundation-owned: page agents use them and never edit this file. */}}
+
+{{/* The product lockup (kit html/lockup.html): lit-L monogram at 32px and the name. Argument: the link target. */}}
+{{define "lockup"}}<a class="lockup" href="{{.}}"><svg class="mark" viewBox="-10 -4 100 108" aria-hidden="true"><path class="l" d="M8.5 0V78A13.5 13.5 0 0 0 22 91.5H80"/><path class="rays" d="M47.6 70.7L71.9 61.1L71.1 58.2L45.2 62.0ZM44.9 61.5L61.2 40.9L59.1 38.8L38.5 55.1ZM38.0 54.8L41.8 28.9L38.9 28.1L29.3 52.4Z" transform="translate(0 22.727) scale(0.7727)"/></svg><span class="name">Solis</span></a>{{end}}
+
+{{/* The same lockup, not a link (guests, the sign-in card). No argument. */}}
+{{define "lockup-static"}}<span class="lockup"><svg class="mark" viewBox="-10 -4 100 108" aria-hidden="true"><path class="l" d="M8.5 0V78A13.5 13.5 0 0 0 22 91.5H80"/><path class="rays" d="M47.6 70.7L71.9 61.1L71.1 58.2L45.2 62.0ZM44.9 61.5L61.2 40.9L59.1 38.8L38.5 55.1ZM38.0 54.8L41.8 28.9L38.9 28.1L29.3 52.4Z" transform="translate(0 22.727) scale(0.7727)"/></svg><span class="name">Solis</span></span>{{end}}
+
+{{/* DARK / LIGHT (kit html/theme-toggle.html); theme.js marks the current one. The words stay English in every language (brand control). */}}
+{{define "theme-toggle"}}<div class="theme-toggle" role="radiogroup" aria-label="{{T "nav.theme"}}"><button type="button" role="radio" aria-checked="true" data-theme-set="dark" lang="en">Dark</button><button type="button" role="radio" aria-checked="false" data-theme-set="light" lang="en">Light</button></div>{{end}}
+
+{{/* The kit's state glyphs (16 grid, the same lucio.js draws in scripted toasts). Argument: "s-success" | "s-danger" | "s-warning" | "s-info" | "s-neutral". */}}
+{{define "icon-state"}}{{if eq . "s-success"}}<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M5.3 8.2l1.8 1.8 3.6-3.8"/></svg>{{else if eq . "s-danger"}}<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.8v3.6"/><path d="M8 10.9v.1"/></svg>{{else if eq . "s-warning"}}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2l6.2 11H1.8z"/><path d="M8 6.5v3"/><path d="M8 11.4v.1"/></svg>{{else if eq . "s-info"}}<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 7.2v4"/><path d="M8 4.9v.1"/></svg>{{else}}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3h11v3h-11z"/><path d="M3 6v6.5h10V6"/><path d="M6.5 8.8h3"/></svg>{{end}}{{end}}
+
+{{/* The kit's close glyph, for .x buttons (toasts, dialogs). */}}
+{{define "icon-close"}}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg>{{end}}
+
+{{/* The chevron inside a .sel wrapper: <div class="sel"><select class="ctl">…</select>{{template "sel-chevron"}}</div> */}}
+{{define "sel-chevron"}}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>{{end}}
+
+{{/* The box of a kit checkbox: <label class="check"><input type="checkbox" …>{{template "check-box"}}Text</label> */}}
+{{define "check-box"}}<span class="box"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2l2.3 2.3 4.7-5"/></svg></span>{{end}}
+
+{{/* An item status as a pill. Argument: the stored status ("In Use" …). */}}
+{{define "status"}}<span class="pill {{statusClass .}}" data-status="{{.}}"><span class="dot"></span>{{T (statusKey .)}}</span>{{end}}
+
+{{/* The same as a word (dot and word, no fill): dense tables and lists. */}}
+{{define "status-word"}}<span class="word {{statusClass .}}" data-status="{{.}}"><span class="dot"></span>{{T (statusKey .)}}</span>{{end}}
+
+{{/* A row's lifecycle: nothing for "active", a pill for "archived" or "removed". Argument: the lifecycle_state. */}}
+{{define "lifecycle"}}{{if eq . "archived"}}<span class="pill s-neutral"><span class="dot"></span>{{T "lifecycle.archived"}}</span>{{else if eq . "removed"}}<span class="pill s-warning"><span class="dot"></span>{{T "lifecycle.removed"}}</span>{{end}}{{end}}
+
+{{/* A tag, neutral (DECISIONS.md: tags carry no colour). Argument: a db.Tag. */}}
+{{define "tag"}}<span class="tag">{{.Name}}</span>{{end}}
+
+{{/* A tag that filters the assets list. Argument: a db.Tag. */}}
+{{define "tag-link"}}<a class="tag" href="/admin/items?tag={{.ID}}">{{.Name}}</a>{{end}}
+
+{{/* A tag with its stored colour as an 8px swatch (Tags page and drawer cards only). solis.js paints it. Argument: a db.Tag. */}}
+{{define "tag-swatch"}}<span class="tag"><span class="sw" data-color="{{.Color}}" aria-hidden="true"></span>{{.Name}}</span>{{end}}
+
+{{/* The toast host and the toast render prepared (from s.flash). Argument: the page's PageData. lucio.js times it out and wires the close button. */}}
+{{define "toasts"}}<div id="toasts" aria-live="polite">{{with .Toast}}<div class="toast {{$.ToastClass}}" role="{{if eq $.ToastClass "s-danger"}}alert{{else}}status{{end}}"><span class="ico">{{template "icon-state" $.ToastClass}}</span><div><p class="a-title">{{.}}</p></div><button class="x" type="button" aria-label="{{T "common.dismiss"}}">{{template "icon-close"}}</button></div>{{end}}</div>{{end}}
+
+{{/* Strings solis.js needs (Solis.t). A page adds its own with
+     <script type="application/json" data-i18n>{{TMap "home."}}</script> in its "head" block. */}}
+{{define "solis-i18n"}}<script type="application/json" data-i18n id="solis-i18n">{{TMap "js." "move." "bulk." "status." "common." "api."}}</script>{{end}}
+
+{{/* The shared Move-to dialog. solis.js fills the list from /admin/locations/tree.json; see Solis.moveTo. */}}
+{{define "move-dialog"}}<dialog class="dialog move-dialog" id="move-dialog" aria-labelledby="move-title">
+  <form method="dialog" class="move-form" data-move-form>
+    <div class="dialog-head"><h2 id="move-title">{{T "move.go"}}</h2><button class="x" type="button" data-dialog-close aria-label="{{T "common.close"}}">{{template "icon-close"}}</button></div>
+    <div class="dialog-body">
+      <div class="field">
+        <label class="visually-hidden" for="move-find">{{T "move.find"}}</label>
+        <div class="affix"><span class="pre">{{template "icon-search"}}</span><input class="ctl" id="move-find" type="search" placeholder="{{T "move.find"}}" autocomplete="off" spellcheck="false" role="combobox" aria-controls="move-list" aria-expanded="true" aria-autocomplete="list"></div>
+      </div>
+      <p class="status-line" id="move-status" role="status"></p>
+      <div class="move-places" id="move-places">
+        <p class="lbl" id="move-recent-label" hidden>{{T "move.recent"}}</p>
+        <ul class="move-list" id="move-recent" role="listbox" aria-labelledby="move-recent-label" hidden></ul>
+        <p class="lbl" id="move-all-label">{{T "move.all"}}</p>
+        <ul class="move-list" id="move-list" role="listbox" aria-labelledby="move-all-label"></ul>
+        <div class="move-none" id="move-none" hidden><p data-move-none-text></p><a class="link-button" href="/admin/locations">{{T "move.make"}}</a></div>
+      </div>
+    </div>
+    <div class="dialog-foot"><button class="btn ghost" type="button" data-dialog-close>{{T "common.cancel"}}</button><button class="btn primary" type="submit" id="move-go" disabled>{{T "move.go"}}</button></div>
+  </form>
+</dialog>{{end}}

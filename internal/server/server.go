@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log"
 	"net"
 	"net/http"
@@ -116,21 +115,41 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 			w.Header().Set("Strict-Transport-Security", "max-age=63072000; includeSubDomains")
 		}
 
-		w.Header().Set("Content-Security-Policy",
-			"default-src 'self'; "+
-				"script-src 'self' 'unsafe-inline'; "+
-				"style-src 'self' 'unsafe-inline'; "+
-				"font-src 'self'; "+
-				"img-src 'self' data:; "+
-				"connect-src 'self'; "+
-				"object-src 'none'; "+
-				"base-uri 'none'; "+
-				"form-action 'self'; "+
-				"frame-ancestors 'none'")
+		w.Header().Set("Content-Security-Policy", cspCurrent)
+		// The strict policy the redesign moves to, reported (browser console)
+		// but not enforced until every page is migrated (DECISIONS.md).
+		w.Header().Set("Content-Security-Policy-Report-Only", cspStrict)
 
 		next.ServeHTTP(w, r)
 	})
 }
+
+// cspCurrent is the enforced policy: it still allows inline script and style
+// for the pages that are not migrated yet.
+const cspCurrent = "default-src 'self'; " +
+	"script-src 'self' 'unsafe-inline'; " +
+	"style-src 'self' 'unsafe-inline'; " +
+	"font-src 'self'; " +
+	"img-src 'self' data:; " +
+	"connect-src 'self'; " +
+	"object-src 'none'; " +
+	"base-uri 'none'; " +
+	"form-action 'self'; " +
+	"frame-ancestors 'none'"
+
+// cspStrict is the target: no inline code at all. data: images stay for the
+// item page's label picture (labelface.js); blob: is not allowed.
+const cspStrict = "default-src 'none'; " +
+	"script-src 'self'; " +
+	"style-src 'self'; " +
+	"font-src 'self'; " +
+	"img-src 'self' data:; " +
+	"connect-src 'self'; " +
+	"manifest-src 'self'; " +
+	"form-action 'self'; " +
+	"base-uri 'none'; " +
+	"frame-ancestors 'none'; " +
+	"object-src 'none'"
 
 func (s *Server) isHTTPS() bool {
 	return strings.HasPrefix(s.cfg.Server.BaseURL, "https")
@@ -230,9 +249,8 @@ func (m *routeMux) HandleFunc(pattern string, handler func(http.ResponseWriter, 
 func (s *Server) routes() *routeMux {
 	mux := &routeMux{ServeMux: http.NewServeMux()}
 
-	// 1. Embedded static files
-	staticSub, _ := fs.Sub(staticFS, "static")
-	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(httpguard.NoDirFS{FS: http.FS(staticSub)})))
+	// 1. Embedded static files (cache headers by content hash: assets.go)
+	mux.Handle("GET /static/", staticHandler())
 
 	// 2. Safe Uploads Serving
 	mux.HandleFunc("GET /uploads/", s.handleServeUploads)
@@ -251,8 +269,9 @@ func (s *Server) routes() *routeMux {
 	mux.HandleFunc("POST /admin/login", s.handleLogin)
 	mux.HandleFunc("POST /admin/logout", s.requireAuth(s.requireCSRF(s.handleLogout)))
 
-	// 6. Admin items management (HTMX & standard CRUD)
-	mux.HandleFunc("GET /admin", s.requireAuth(s.handleAdminItems))
+	// 6. Home and the items (assets) list
+	mux.HandleFunc("GET /admin", s.requireAuth(s.handleAdminHome))
+	mux.HandleFunc("GET /admin/items", s.requireAuth(s.handleAdminItems))
 	mux.HandleFunc("GET /admin/items/new", s.requireAuth(s.handleItemNew))
 	mux.HandleFunc("POST /admin/items/new", s.requireAuth(s.limitUpload(s.requireCSRF(s.handleItemCreate))))
 	mux.HandleFunc("GET /admin/items/edit/{id}", s.requireAuth(s.handleItemEdit))
@@ -332,6 +351,11 @@ func (s *Server) routes() *routeMux {
 	// 13. Asynchronous move endpoints
 	mux.HandleFunc("POST /admin/items/move", s.requireAuth(s.requireCSRF(s.handleItemMove)))
 	mux.HandleFunc("POST /admin/locations/move", s.requireAuth(s.requireCSRF(s.handleLocationMove)))
+
+	// 14. Shared bulk endpoints (items_bulk.go): the Move-to dialog and status changes
+	mux.HandleFunc("POST /admin/items/move-many", s.requireAuth(s.requireCSRF(s.handleItemsMoveMany)))
+	mux.HandleFunc("POST /admin/items/status-many", s.requireAuth(s.requireCSRF(s.handleItemsStatusMany)))
+	mux.HandleFunc("GET /admin/locations/tree.json", s.requireAuth(s.handleLocationsTree))
 
 	return mux
 }

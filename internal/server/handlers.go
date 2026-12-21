@@ -23,16 +23,28 @@ import (
 	"github.com/google/uuid"
 )
 
-// Global View Data context
+// PageData is what every page template gets. The shell fields at the top are
+// filled by render (Lang, CurrentUser, IsAuthenticated, IsOwner, FoundCount,
+// LabelPrinting, GuestLocations, Toast/ToastClass from the flash cookie);
+// handlers set CSRFToken, ActiveNav and their page's own fields.
 type PageData struct {
-	Lang           string
-	CSRFToken      string
-	ActiveNav      string
-	Toast          string
-	ToastType      string
-	Error          string
-	Next           string // post-login return path (validated by safeNext)
-	GuestLocations bool   // location pages are open to guests (show links to them)
+	Lang       string
+	CSRFToken  string
+	ActiveNav  string // home | assets | locations | tags | shortener | print | found ("" for none)
+	Toast      string // set by render from s.flash; a handler may set it directly
+	ToastClass string // s-success | s-danger | s-info | s-warning
+	Error      string // login: the alert's title
+	ErrorBody  string // login: the alert's body
+	Next       string // post-login return path (validated by safeNext)
+	FoundCount int    // open found reports of the signed-in user (nav count)
+	// AccessLogin offers "Continue with Cloudflare Access" on the sign-in page
+	// (off until lucio decides, DECISIONS.md); AccessLoginURL is its target.
+	AccessLogin    bool
+	AccessLoginURL string
+	// View is a page's own view model (a struct of the page agent's choosing),
+	// so a new page does not have to add fields here.
+	View           any
+	GuestLocations bool // location pages are open to guests (show links to them)
 	// Public "found item" card and its admin list
 	FoundSlug        string
 	FoundRef         string // slug as printed on the label (upper case)
@@ -159,9 +171,29 @@ func (s *Server) handleShortRedirect(w http.ResponseWriter, r *http.Request) {
 		s.render404(w, r)
 		return
 	}
-	// Item links lead to item pages; when those require a login, ask for it
-	// here rather than revealing the item's location in the redirect.
-	if link.ItemID.Valid && s.gateGuest(w, r, s.cfg.Server.PublicItems) {
+	if link.ItemID.Valid {
+		// Item links lead to item pages; when those require a login, ask for
+		// it here rather than revealing the item's location in the redirect.
+		if s.gateGuest(w, r, s.cfg.Server.PublicItems) {
+			return
+		}
+		if !s.viewerOwns(r, link.UserID) {
+			// A guest (or another user) gets the item's card right here: the
+			// link's target names the item's location, so it is never sent.
+			item, err := s.db.GetItem(link.UserID, link.ItemID.Int64)
+			if err != nil || item.LifecycleState == "removed" || !s.cfg.Server.PublicItems {
+				s.render404(w, r)
+				return
+			}
+			_ = s.db.IncrementLinkClicks(link.Slug)
+			s.renderItemGuest(w, r, item, link.Slug)
+			return
+		}
+		// The owner goes on to the item's page. Not a permanent redirect: the
+		// same URL renders in place for a guest, and a browser that cached a
+		// 301 would bounce between the two after signing out.
+		_ = s.db.IncrementLinkClicks(link.Slug)
+		http.Redirect(w, r, link.URL, http.StatusFound)
 		return
 	}
 
@@ -190,11 +222,7 @@ func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	data := PageData{
-		CSRFToken: s.csrfToken(w, r),
-		Next:      next,
-	}
-	s.render(w, r, "login.html", data)
+	s.render(w, r, "login.html", s.loginPage(w, r, next))
 }
 
 // safeNext validates a post-login return path. Only a same-site absolute path
@@ -240,12 +268,9 @@ func (s *Server) gateGuest(w http.ResponseWriter, r *http.Request, public bool) 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	ip := s.clientIP(r)
 	if !s.authLimiter.Allow(ip) {
-		data := PageData{
-			CSRFToken: s.csrfToken(w, r),
-			Error:     "Too many login attempts. Please wait.",
-		}
-		w.WriteHeader(http.StatusTooManyRequests)
-		s.render(w, r, "login.html", data)
+		data := s.loginPage(w, r, safeNext(r.FormValue("next")))
+		data.Error, data.ErrorBody = "login.error.throttled", "login.error.throttled_body"
+		s.renderStatus(w, r, http.StatusTooManyRequests, "login.html", data)
 		return
 	}
 
@@ -266,8 +291,9 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	passwordOK, available := s.pwGate.Check(s.cfg.Admin.PasswordHash, password)
 	if !available {
 		w.Header().Set("Retry-After", "1")
-		w.WriteHeader(http.StatusServiceUnavailable)
-		s.render(w, r, "login.html", PageData{CSRFToken: s.csrfToken(w, r), Next: next, Error: "Server busy. Please try again."})
+		data := s.loginPage(w, r, next)
+		data.Error, data.ErrorBody = "login.error.busy", "login.error.busy_body"
+		s.renderStatus(w, r, http.StatusServiceUnavailable, "login.html", data)
 		return
 	}
 	if usernameOK && passwordOK {
@@ -296,13 +322,21 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 	// IP only — the submitted username may be a mistyped password.
 	log.Printf("admin login FAILED from %s", ip)
-	data := PageData{
+	data := s.loginPage(w, r, next)
+	data.Error, data.ErrorBody = "login.error.mismatch", "login.error.mismatch_body"
+	s.renderStatus(w, r, http.StatusUnauthorized, "login.html", data)
+}
+
+// loginPage is the sign-in page's data. Error and ErrorBody, when set, are
+// i18n keys (login.error.*): the template translates them.
+func (s *Server) loginPage(w http.ResponseWriter, r *http.Request, next string) PageData {
+	return PageData{
 		CSRFToken: s.csrfToken(w, r),
 		Next:      next,
-		Error:     "Invalid username or password.",
+		// The Access button stays off until lucio decides (DECISIONS.md).
+		AccessLogin:    false,
+		AccessLoginURL: nextOrAdmin(next),
 	}
-	w.WriteHeader(http.StatusUnauthorized)
-	s.render(w, r, "login.html", data)
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
@@ -335,40 +369,8 @@ func (s *Server) handleAdminItems(w http.ResponseWriter, r *http.Request) {
 	tags, _ := s.db.ListTags(uid, showRemoved)
 
 	// 1. DETAIL VIEW MODE (Upgrade / Redirect to clean URL format)
-	if viewIDStr := r.URL.Query().Get("view"); viewIDStr != "" {
-		id, err := strconv.ParseInt(viewIDStr, 10, 64)
-		if err == nil {
-			item, err := s.db.GetItem(uid, id)
-			if err == nil {
-				var locSlug string
-				if item.LocationID.Valid {
-					loc, err := s.db.GetLocation(uid, item.LocationID.Int64)
-					if err == nil {
-						locSlug = loc.Slug
-					}
-				}
-				if locSlug == "" {
-					locSlug = "default-room"
-				}
-
-				var itemSlug string
-				link, err := s.db.GetLinkByItemID(uid, item.ID)
-				if err == nil {
-					itemSlug = link.Slug
-				} else {
-					itemSlug, _ = slug.GenerateItemSlug(item.ID, s.cfg.Slugs.Length, s.db.Conn)
-					if itemSlug != "" {
-						newURL := fmt.Sprintf("/%s/%s", locSlug, itemSlug)
-						_, _ = s.db.CreateLink(uid, itemSlug, newURL, "admin", sql.NullInt64{Int64: item.ID, Valid: true})
-					}
-				}
-
-				if itemSlug != "" {
-					http.Redirect(w, r, fmt.Sprintf("/%s/%s?%s", locSlug, itemSlug, r.URL.RawQuery), http.StatusMovedPermanently)
-					return
-				}
-			}
-		}
+	if s.redirectItemView(w, r, uid) {
+		return
 	}
 
 	// 2. LIST ALL ITEMS MODE (With filter / search criteria)
@@ -423,7 +425,7 @@ func (s *Server) handleAdminItems(w http.ResponseWriter, r *http.Request) {
 
 	data := PageData{
 		CSRFToken:        csrf,
-		ActiveNav:        "items",
+		ActiveNav:        "assets",
 		Items:            filteredItems,
 		Locations:        locations,
 		Tags:             tags,
@@ -432,11 +434,54 @@ func (s *Server) handleAdminItems(w http.ResponseWriter, r *http.Request) {
 		SelectedLocation: locFilterID,
 		SelectedTag:      tagFilterID,
 		ShowRemoved:      showRemoved,
-		Toast:            r.URL.Query().Get("toast"),
-		ToastType:        r.URL.Query().Get("toast_type"),
 	}
 
 	s.render(w, r, "items.html", data)
+}
+
+// redirectItemView answers the old ?view=<id> URLs (on /admin and
+// /admin/items) with a redirect to the item's page, and reports whether it
+// did. An id that is not the user's is ignored like a missing one.
+func (s *Server) redirectItemView(w http.ResponseWriter, r *http.Request, uid int64) bool {
+	viewIDStr := r.URL.Query().Get("view")
+	if viewIDStr == "" {
+		return false
+	}
+	id, err := strconv.ParseInt(viewIDStr, 10, 64)
+	if err != nil {
+		return false
+	}
+	item, err := s.db.GetItem(uid, id)
+	if err != nil {
+		return false
+	}
+	var locSlug string
+	if item.LocationID.Valid {
+		loc, err := s.db.GetLocation(uid, item.LocationID.Int64)
+		if err == nil {
+			locSlug = loc.Slug
+		}
+	}
+	if locSlug == "" {
+		locSlug = "default-room"
+	}
+
+	var itemSlug string
+	link, err := s.db.GetLinkByItemID(uid, item.ID)
+	if err == nil {
+		itemSlug = link.Slug
+	} else {
+		itemSlug, _ = slug.GenerateItemSlug(item.ID, s.cfg.Slugs.Length, s.db.Conn)
+		if itemSlug != "" {
+			newURL := fmt.Sprintf("/%s/%s", locSlug, itemSlug)
+			_, _ = s.db.CreateLink(uid, itemSlug, newURL, "admin", sql.NullInt64{Int64: item.ID, Valid: true})
+		}
+	}
+	if itemSlug == "" {
+		return false
+	}
+	http.Redirect(w, r, fmt.Sprintf("/%s/%s?%s", locSlug, itemSlug, r.URL.RawQuery), http.StatusMovedPermanently)
+	return true
 }
 
 func (s *Server) handleItemNew(w http.ResponseWriter, r *http.Request) {
@@ -450,7 +495,7 @@ func (s *Server) handleItemNew(w http.ResponseWriter, r *http.Request) {
 
 	data := PageData{
 		CSRFToken:   s.csrfToken(w, r),
-		ActiveNav:   "items",
+		ActiveNav:   "assets",
 		Locations:   locations,
 		Tags:        tags,
 		FormMode:    true,
@@ -566,7 +611,8 @@ func (s *Server) handleItemCreate(w http.ResponseWriter, r *http.Request) {
 		s.syncItemShortlink(uid, createdItem.ID, lastLocID)
 
 		// 7. Redirect straight to the Edit page so the user can modify any further details
-		http.Redirect(w, r, fmt.Sprintf("/admin/items/edit/%d?toast=Asset+created+successfully!+You+can+refine+its+details+below.&toast_type=success", createdItem.ID), http.StatusSeeOther)
+		s.flash(w, flashSuccess, "toast.item.created_refine")
+		http.Redirect(w, r, fmt.Sprintf("/admin/items/edit/%d", createdItem.ID), http.StatusSeeOther)
 		return
 	}
 
@@ -655,7 +701,8 @@ func (s *Server) handleItemCreate(w http.ResponseWriter, r *http.Request) {
 	// AUTOMATICALLY GENERATE & SYNC A SHORT LINK
 	s.syncItemShortlink(uid, createdItem.ID, locID.Int64)
 
-	http.Redirect(w, r, "/admin?toast=Asset+created+successfully&toast_type=success", http.StatusSeeOther)
+	s.flash(w, flashSuccess, "toast.item.created")
+	http.Redirect(w, r, "/admin/items", http.StatusSeeOther)
 }
 
 func (s *Server) handleItemEdit(w http.ResponseWriter, r *http.Request) {
@@ -679,7 +726,7 @@ func (s *Server) handleItemEdit(w http.ResponseWriter, r *http.Request) {
 
 	data := PageData{
 		CSRFToken:       s.csrfToken(w, r),
-		ActiveNav:       "items",
+		ActiveNav:       "assets",
 		Locations:       locations,
 		Tags:            tags,
 		EditingItem:     item,
@@ -817,7 +864,8 @@ func (s *Server) handleItemSave(w http.ResponseWriter, r *http.Request) {
 		itemSlug = fmt.Sprintf("%d", item.ID)
 	}
 
-	http.Redirect(w, r, fmt.Sprintf("/%s/%s?toast=Asset+updated+successfully&toast_type=success", locSlug, itemSlug), http.StatusSeeOther)
+	s.flash(w, flashSuccess, "toast.item.saved")
+	http.Redirect(w, r, fmt.Sprintf("/%s/%s", locSlug, itemSlug), http.StatusSeeOther)
 }
 
 func (s *Server) handleItemRemove(w http.ResponseWriter, r *http.Request) {
@@ -828,7 +876,8 @@ func (s *Server) handleItemRemove(w http.ResponseWriter, r *http.Request) {
 	}
 
 	_ = s.db.SoftRemoveItem(uid(r), id)
-	http.Redirect(w, r, "/admin?toast=Asset+moved+to+soon-to-be-deleted+queue&toast_type=success", http.StatusSeeOther)
+	s.flash(w, flashSuccess, "toast.item.removed")
+	http.Redirect(w, r, "/admin/items", http.StatusSeeOther)
 }
 
 func (s *Server) handleItemArchive(w http.ResponseWriter, r *http.Request) {
@@ -839,7 +888,8 @@ func (s *Server) handleItemArchive(w http.ResponseWriter, r *http.Request) {
 	}
 
 	_ = s.db.ArchiveItem(uid(r), id)
-	http.Redirect(w, r, "/admin?toast=Asset+archived+successfully&toast_type=success", http.StatusSeeOther)
+	s.flash(w, flashSuccess, "toast.item.archived")
+	http.Redirect(w, r, "/admin/items", http.StatusSeeOther)
 }
 
 func (s *Server) handleItemRestore(w http.ResponseWriter, r *http.Request) {
@@ -850,7 +900,8 @@ func (s *Server) handleItemRestore(w http.ResponseWriter, r *http.Request) {
 	}
 
 	_ = s.db.RestoreItem(uid(r), id)
-	http.Redirect(w, r, "/admin?show_removed=1&toast=Asset+restored+successfully&toast_type=success", http.StatusSeeOther)
+	s.flash(w, flashSuccess, "toast.item.restored")
+	http.Redirect(w, r, "/admin/items?show_removed=1", http.StatusSeeOther)
 }
 
 func (s *Server) handleItemPermanentDelete(w http.ResponseWriter, r *http.Request) {
@@ -876,7 +927,8 @@ func (s *Server) handleItemPermanentDelete(w http.ResponseWriter, r *http.Reques
 		s.dropExternalShortLink(uid(r), id)
 		_ = s.db.DeleteItem(uid(r), id)
 	}
-	http.Redirect(w, r, "/admin?show_removed=1&toast=Asset+deleted+forever+successfully&toast_type=success", http.StatusSeeOther)
+	s.flash(w, flashSuccess, "toast.item.deleted")
+	http.Redirect(w, r, "/admin/items?show_removed=1", http.StatusSeeOther)
 }
 
 // ==========================================
@@ -903,8 +955,6 @@ func (s *Server) handleAdminLocations(w http.ResponseWriter, r *http.Request) {
 		LocationTree:    buildLocationTree(locations),
 		EditingLocation: editLoc,
 		ShowRemoved:     showRemoved,
-		Toast:           r.URL.Query().Get("toast"),
-		ToastType:       r.URL.Query().Get("toast_type"),
 	}
 	s.render(w, r, "locations.html", data)
 }
@@ -934,7 +984,8 @@ func (s *Server) handleLocationCreate(w http.ResponseWriter, r *http.Request) {
 		_ = s.db.SetLocationGrid(uid(r), loc.ID, rows, cols)
 	}
 
-	http.Redirect(w, r, "/admin/locations?toast=Location+created+successfully&toast_type=success", http.StatusSeeOther)
+	s.flash(w, flashSuccess, "toast.location.created")
+	http.Redirect(w, r, "/admin/locations", http.StatusSeeOther)
 }
 
 // parseGridSize reads the container array dimensions from the location form.
@@ -984,7 +1035,8 @@ func (s *Server) handleLocationEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if parentID.Valid && s.isDescendantOf(uid(r), id, parentID.Int64) {
-		http.Redirect(w, r, "/admin/locations?toast="+url.QueryEscape("A location cannot be moved inside itself or one of its own sub-locations")+"&toast_type=error", http.StatusSeeOther)
+		s.flash(w, flashDanger, "toast.location.cycle")
+		http.Redirect(w, r, "/admin/locations", http.StatusSeeOther)
 		return
 	}
 	if err := s.db.UpdateLocation(uid(r), id, name, desc, parentID, ""); errors.Is(err, sql.ErrNoRows) {
@@ -994,11 +1046,14 @@ func (s *Server) handleLocationEdit(w http.ResponseWriter, r *http.Request) {
 
 	rows, cols := parseGridSize(r)
 	if err := s.db.SetLocationGrid(uid(r), id, rows, cols); err != nil {
-		http.Redirect(w, r, "/admin/locations?toast="+url.QueryEscape(err.Error())+"&toast_type=error", http.StatusSeeOther)
+		key, args := gridErrorToast(err)
+		s.flash(w, flashDanger, key, args...)
+		http.Redirect(w, r, "/admin/locations", http.StatusSeeOther)
 		return
 	}
 
-	http.Redirect(w, r, "/admin/locations?toast=Location+updated+successfully&toast_type=success", http.StatusSeeOther)
+	s.flash(w, flashSuccess, "toast.location.saved")
+	http.Redirect(w, r, "/admin/locations", http.StatusSeeOther)
 }
 
 func (s *Server) handleLocationRemove(w http.ResponseWriter, r *http.Request) {
@@ -1009,7 +1064,8 @@ func (s *Server) handleLocationRemove(w http.ResponseWriter, r *http.Request) {
 	}
 
 	_ = s.db.SoftRemoveLocation(uid(r), id)
-	http.Redirect(w, r, "/admin/locations?toast=Location+moved+to+soon-to-be-deleted+queue&toast_type=success", http.StatusSeeOther)
+	s.flash(w, flashSuccess, "toast.location.removed")
+	http.Redirect(w, r, "/admin/locations", http.StatusSeeOther)
 }
 
 func (s *Server) handleLocationArchive(w http.ResponseWriter, r *http.Request) {
@@ -1020,7 +1076,8 @@ func (s *Server) handleLocationArchive(w http.ResponseWriter, r *http.Request) {
 	}
 
 	_ = s.db.ArchiveLocation(uid(r), id)
-	http.Redirect(w, r, "/admin/locations?toast=Location+archived+successfully&toast_type=success", http.StatusSeeOther)
+	s.flash(w, flashSuccess, "toast.location.archived")
+	http.Redirect(w, r, "/admin/locations", http.StatusSeeOther)
 }
 
 func (s *Server) handleLocationRestore(w http.ResponseWriter, r *http.Request) {
@@ -1031,7 +1088,8 @@ func (s *Server) handleLocationRestore(w http.ResponseWriter, r *http.Request) {
 	}
 
 	_ = s.db.RestoreLocation(uid(r), id)
-	http.Redirect(w, r, "/admin/locations?show_removed=1&toast=Location+restored+successfully&toast_type=success", http.StatusSeeOther)
+	s.flash(w, flashSuccess, "toast.location.restored")
+	http.Redirect(w, r, "/admin/locations?show_removed=1", http.StatusSeeOther)
 }
 
 func (s *Server) handleLocationPermanentDelete(w http.ResponseWriter, r *http.Request) {
@@ -1042,20 +1100,23 @@ func (s *Server) handleLocationPermanentDelete(w http.ResponseWriter, r *http.Re
 	}
 
 	_ = s.db.DeleteLocation(uid(r), id)
-	http.Redirect(w, r, "/admin/locations?show_removed=1&toast=Location+deleted+forever+successfully&toast_type=success", http.StatusSeeOther)
+	s.flash(w, flashSuccess, "toast.location.deleted")
+	http.Redirect(w, r, "/admin/locations?show_removed=1", http.StatusSeeOther)
 }
 
 // ==========================================
 // 4b. CONTAINER ARRAY DRAWER HANDLERS
 // ==========================================
 
-// redirectToArray sends the user back to the container array folder view.
-func (s *Server) redirectToArray(w http.ResponseWriter, r *http.Request, arrayID int64, toast string) {
+// redirectToArray sends the user back to the container array folder view,
+// with a success toast (an i18n key under toast.*).
+func (s *Server) redirectToArray(w http.ResponseWriter, r *http.Request, arrayID int64, toastKey string) {
 	target := "/admin/locations"
 	if array, err := s.db.GetLocation(uid(r), arrayID); err == nil && array.Slug != "" {
 		target = "/" + array.Slug
 	}
-	http.Redirect(w, r, target+"?toast="+url.QueryEscape(toast)+"&toast_type=success", http.StatusSeeOther)
+	s.flash(w, flashSuccess, toastKey)
+	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
 func (s *Server) handleDrawerCreate(w http.ResponseWriter, r *http.Request) {
@@ -1081,11 +1142,12 @@ func (s *Server) handleDrawerCreate(w http.ResponseWriter, r *http.Request) {
 		s.render404(w, r)
 		return
 	} else if err != nil {
-		http.Redirect(w, r, "/admin/locations?toast="+url.QueryEscape(err.Error())+"&toast_type=error", http.StatusSeeOther)
+		s.flash(w, flashDanger, drawerErrorToast(err))
+		http.Redirect(w, r, "/admin/locations", http.StatusSeeOther)
 		return
 	}
 
-	s.redirectToArray(w, r, arrayID, "Drawer created successfully")
+	s.redirectToArray(w, r, arrayID, "toast.drawer.created")
 }
 
 func (s *Server) handleDrawerEdit(w http.ResponseWriter, r *http.Request) {
@@ -1129,10 +1191,11 @@ func (s *Server) handleDrawerEdit(w http.ResponseWriter, r *http.Request) {
 
 	// Return to the array the drawer lived in before any reparenting
 	if drawer.ParentID.Valid {
-		s.redirectToArray(w, r, drawer.ParentID.Int64, "Drawer updated successfully")
+		s.redirectToArray(w, r, drawer.ParentID.Int64, "toast.drawer.saved")
 		return
 	}
-	http.Redirect(w, r, "/admin/locations?toast=Drawer+updated+successfully&toast_type=success", http.StatusSeeOther)
+	s.flash(w, flashSuccess, "toast.drawer.saved")
+	http.Redirect(w, r, "/admin/locations", http.StatusSeeOther)
 }
 
 func (s *Server) handleDrawerRemove(w http.ResponseWriter, r *http.Request) {
@@ -1151,10 +1214,11 @@ func (s *Server) handleDrawerRemove(w http.ResponseWriter, r *http.Request) {
 	_ = s.db.SoftRemoveLocation(uid(r), id)
 
 	if drawer.ParentID.Valid {
-		s.redirectToArray(w, r, drawer.ParentID.Int64, "Drawer removed; slot is now empty")
+		s.redirectToArray(w, r, drawer.ParentID.Int64, "toast.drawer.removed")
 		return
 	}
-	http.Redirect(w, r, "/admin/locations?toast=Drawer+removed&toast_type=success", http.StatusSeeOther)
+	s.flash(w, flashSuccess, "toast.drawer.removed")
+	http.Redirect(w, r, "/admin/locations", http.StatusSeeOther)
 }
 
 func (s *Server) handleDrawerMove(w http.ResponseWriter, r *http.Request) {
@@ -1198,8 +1262,6 @@ func (s *Server) handleAdminTags(w http.ResponseWriter, r *http.Request) {
 		Tags:        tags,
 		EditingTag:  editTag,
 		ShowRemoved: showRemoved,
-		Toast:       r.URL.Query().Get("toast"),
-		ToastType:   r.URL.Query().Get("toast_type"),
 	}
 	s.render(w, r, "tags.html", data)
 }
@@ -1215,7 +1277,8 @@ func (s *Server) handleTagCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	http.Redirect(w, r, "/admin/tags?toast=Tag+created+successfully&toast_type=success", http.StatusSeeOther)
+	s.flash(w, flashSuccess, "toast.tag.created")
+	http.Redirect(w, r, "/admin/tags", http.StatusSeeOther)
 }
 
 func (s *Server) handleTagEdit(w http.ResponseWriter, r *http.Request) {
@@ -1230,7 +1293,8 @@ func (s *Server) handleTagEdit(w http.ResponseWriter, r *http.Request) {
 	desc := r.FormValue("description")
 
 	_ = s.db.UpdateTag(uid(r), id, name, color, desc)
-	http.Redirect(w, r, "/admin/tags?toast=Tag+updated+successfully&toast_type=success", http.StatusSeeOther)
+	s.flash(w, flashSuccess, "toast.tag.saved")
+	http.Redirect(w, r, "/admin/tags", http.StatusSeeOther)
 }
 
 func (s *Server) handleTagRemove(w http.ResponseWriter, r *http.Request) {
@@ -1241,7 +1305,8 @@ func (s *Server) handleTagRemove(w http.ResponseWriter, r *http.Request) {
 	}
 
 	_ = s.db.SoftRemoveTag(uid(r), id)
-	http.Redirect(w, r, "/admin/tags?toast=Tag+moved+to+soon-to-be-deleted+queue&toast_type=success", http.StatusSeeOther)
+	s.flash(w, flashSuccess, "toast.tag.removed")
+	http.Redirect(w, r, "/admin/tags", http.StatusSeeOther)
 }
 
 func (s *Server) handleTagArchive(w http.ResponseWriter, r *http.Request) {
@@ -1252,7 +1317,8 @@ func (s *Server) handleTagArchive(w http.ResponseWriter, r *http.Request) {
 	}
 
 	_ = s.db.ArchiveTag(uid(r), id)
-	http.Redirect(w, r, "/admin/tags?toast=Tag+archived+successfully&toast_type=success", http.StatusSeeOther)
+	s.flash(w, flashSuccess, "toast.tag.archived")
+	http.Redirect(w, r, "/admin/tags", http.StatusSeeOther)
 }
 
 func (s *Server) handleTagRestore(w http.ResponseWriter, r *http.Request) {
@@ -1263,7 +1329,8 @@ func (s *Server) handleTagRestore(w http.ResponseWriter, r *http.Request) {
 	}
 
 	_ = s.db.RestoreTag(uid(r), id)
-	http.Redirect(w, r, "/admin/tags?show_removed=1&toast=Tag+restored+successfully&toast_type=success", http.StatusSeeOther)
+	s.flash(w, flashSuccess, "toast.tag.restored")
+	http.Redirect(w, r, "/admin/tags?show_removed=1", http.StatusSeeOther)
 }
 
 func (s *Server) handleTagPermanentDelete(w http.ResponseWriter, r *http.Request) {
@@ -1274,7 +1341,8 @@ func (s *Server) handleTagPermanentDelete(w http.ResponseWriter, r *http.Request
 	}
 
 	_ = s.db.DeleteTag(uid(r), id)
-	http.Redirect(w, r, "/admin/tags?show_removed=1&toast=Tag+deleted+forever+successfully&toast_type=success", http.StatusSeeOther)
+	s.flash(w, flashSuccess, "toast.tag.deleted")
+	http.Redirect(w, r, "/admin/tags?show_removed=1", http.StatusSeeOther)
 }
 
 // ==========================================
@@ -1301,8 +1369,6 @@ func (s *Server) handleAdminShortener(w http.ResponseWriter, r *http.Request) {
 		EditingLink: editLink,
 		SlugLength:  s.cfg.Slugs.Length,
 		ShowRemoved: showRemoved,
-		Toast:       r.URL.Query().Get("toast"),
-		ToastType:   r.URL.Query().Get("toast_type"),
 	}
 	s.render(w, r, "shortener.html", data)
 }
@@ -1312,12 +1378,14 @@ func (s *Server) handleLinkCreate(w http.ResponseWriter, r *http.Request) {
 	urlVal := strings.TrimSpace(r.FormValue("url"))
 
 	if urlVal == "" {
-		http.Redirect(w, r, "/admin/shortener?toast=Destination+URL+is+required&toast_type=error", http.StatusSeeOther)
+		s.flash(w, flashDanger, "toast.link.url_required")
+		http.Redirect(w, r, "/admin/shortener", http.StatusSeeOther)
 		return
 	}
 
 	if !isValidRedirectURL(urlVal) {
-		http.Redirect(w, r, "/admin/shortener?toast=URL+must+use+http,+https,+or+be+a+relative+path&toast_type=error", http.StatusSeeOther)
+		s.flash(w, flashDanger, "toast.link.url_invalid")
+		http.Redirect(w, r, "/admin/shortener", http.StatusSeeOther)
 		return
 	}
 
@@ -1335,14 +1403,16 @@ func (s *Server) handleLinkCreate(w http.ResponseWriter, r *http.Request) {
 
 	// Validate slug syntax using glimmer validator
 	if err := slug.Validate(slugVal); err != nil {
-		http.Redirect(w, r, fmt.Sprintf("/admin/shortener?toast=%s&toast_type=error", err.Error()), http.StatusSeeOther)
+		s.flash(w, flashDanger, slugErrorToast(err))
+		http.Redirect(w, r, "/admin/shortener", http.StatusSeeOther)
 		return
 	}
 
 	// Validate duplicate slug
 	exists, _ := s.db.SlugExists(slugVal)
 	if exists {
-		http.Redirect(w, r, "/admin/shortener?toast=Short+slug+already+exists&toast_type=error", http.StatusSeeOther)
+		s.flash(w, flashDanger, "toast.link.slug_exists")
+		http.Redirect(w, r, "/admin/shortener", http.StatusSeeOther)
 		return
 	}
 
@@ -1352,7 +1422,8 @@ func (s *Server) handleLinkCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	http.Redirect(w, r, "/admin/shortener?toast=Custom+shortlink+added+successfully&toast_type=success", http.StatusSeeOther)
+	s.flash(w, flashSuccess, "toast.link.created")
+	http.Redirect(w, r, "/admin/shortener", http.StatusSeeOther)
 }
 
 func (s *Server) handleLinkSave(w http.ResponseWriter, r *http.Request) {
@@ -1372,24 +1443,28 @@ func (s *Server) handleLinkSave(w http.ResponseWriter, r *http.Request) {
 
 	// Validate slug
 	if err := slug.Validate(slugVal); err != nil {
-		http.Redirect(w, r, fmt.Sprintf("/admin/shortener?toast=%s&toast_type=error", err.Error()), http.StatusSeeOther)
+		s.flash(w, flashDanger, slugErrorToast(err))
+		http.Redirect(w, r, "/admin/shortener", http.StatusSeeOther)
 		return
 	}
 
 	if !isValidRedirectURL(urlVal) {
-		http.Redirect(w, r, "/admin/shortener?toast=URL+must+use+http,+https,+or+be+a+relative+path&toast_type=error", http.StatusSeeOther)
+		s.flash(w, flashDanger, "toast.link.url_invalid")
+		http.Redirect(w, r, "/admin/shortener", http.StatusSeeOther)
 		return
 	}
 
 	// Check if this slug is taken by ANOTHER link ID (of any user: slugs
 	// are public URLs, one namespace for everyone)
 	if taken, _ := s.db.SlugTakenByOther(slugVal, id); taken {
-		http.Redirect(w, r, "/admin/shortener?toast=Short+slug+already+taken&toast_type=error", http.StatusSeeOther)
+		s.flash(w, flashDanger, "toast.link.slug_exists")
+		http.Redirect(w, r, "/admin/shortener", http.StatusSeeOther)
 		return
 	}
 
 	_ = s.db.UpdateLink(uid(r), id, slugVal, urlVal)
-	http.Redirect(w, r, "/admin/shortener?toast=Shortlink+updated+successfully&toast_type=success", http.StatusSeeOther)
+	s.flash(w, flashSuccess, "toast.link.saved")
+	http.Redirect(w, r, "/admin/shortener", http.StatusSeeOther)
 }
 
 func (s *Server) handleLinkRemove(w http.ResponseWriter, r *http.Request) {
@@ -1400,7 +1475,8 @@ func (s *Server) handleLinkRemove(w http.ResponseWriter, r *http.Request) {
 	}
 
 	_ = s.db.SoftRemoveLink(uid(r), id)
-	http.Redirect(w, r, "/admin/shortener?toast=Shortlink+moved+to+soon-to-be-deleted+queue&toast_type=success", http.StatusSeeOther)
+	s.flash(w, flashSuccess, "toast.link.removed")
+	http.Redirect(w, r, "/admin/shortener", http.StatusSeeOther)
 }
 
 func (s *Server) handleLinkArchive(w http.ResponseWriter, r *http.Request) {
@@ -1411,7 +1487,8 @@ func (s *Server) handleLinkArchive(w http.ResponseWriter, r *http.Request) {
 	}
 
 	_ = s.db.ArchiveLink(uid(r), id)
-	http.Redirect(w, r, "/admin/shortener?toast=Shortlink+archived+successfully&toast_type=success", http.StatusSeeOther)
+	s.flash(w, flashSuccess, "toast.link.archived")
+	http.Redirect(w, r, "/admin/shortener", http.StatusSeeOther)
 }
 
 func (s *Server) handleLinkRestore(w http.ResponseWriter, r *http.Request) {
@@ -1422,7 +1499,8 @@ func (s *Server) handleLinkRestore(w http.ResponseWriter, r *http.Request) {
 	}
 
 	_ = s.db.RestoreLink(uid(r), id)
-	http.Redirect(w, r, "/admin/shortener?show_removed=1&toast=Shortlink+restored+successfully&toast_type=success", http.StatusSeeOther)
+	s.flash(w, flashSuccess, "toast.link.restored")
+	http.Redirect(w, r, "/admin/shortener?show_removed=1", http.StatusSeeOther)
 }
 
 func (s *Server) handleLinkPermanentDelete(w http.ResponseWriter, r *http.Request) {
@@ -1433,20 +1511,23 @@ func (s *Server) handleLinkPermanentDelete(w http.ResponseWriter, r *http.Reques
 	}
 
 	_ = s.db.DeleteLink(uid(r), id)
-	http.Redirect(w, r, "/admin/shortener?show_removed=1&toast=Shortlink+deleted+forever+successfully&toast_type=success", http.StatusSeeOther)
+	s.flash(w, flashSuccess, "toast.link.deleted")
+	http.Redirect(w, r, "/admin/shortener?show_removed=1", http.StatusSeeOther)
 }
 
 func (s *Server) handleSlugLengthUpdate(w http.ResponseWriter, r *http.Request) {
 	lengthStr := strings.TrimSpace(r.FormValue("slug_length"))
 	length, err := strconv.Atoi(lengthStr)
 	if err != nil || length < 3 || length > 16 {
-		http.Redirect(w, r, "/admin/shortener?toast=Slug+length+must+be+between+3+and+16&toast_type=error", http.StatusSeeOther)
+		s.flash(w, flashDanger, "toast.link.length_range")
+		http.Redirect(w, r, "/admin/shortener", http.StatusSeeOther)
 		return
 	}
 
 	s.cfg.Slugs.Length = length
 
-	http.Redirect(w, r, "/admin/shortener?toast=Slug+length+updated+to+"+strconv.Itoa(length)+"+characters&toast_type=success", http.StatusSeeOther)
+	s.flash(w, flashSuccess, "toast.link.length_set", strconv.Itoa(length))
+	http.Redirect(w, r, "/admin/shortener", http.StatusSeeOther)
 }
 
 // ==========================================
@@ -1578,31 +1659,6 @@ func isValidRedirectURL(u string) bool {
 
 func (s *Server) resolveRoomTag(locationID int64, tagIDs []int64) []int64 {
 	return tagIDs
-}
-
-// render automatically injects IsAuthenticated based on the session token
-func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, data PageData) {
-	data.Lang = s.i18n.Lang()
-	if !data.GuestView {
-		data.CurrentUser = s.sessionUser(r)
-	}
-	data.IsAuthenticated = data.CurrentUser != nil
-	data.IsOwner = data.CurrentUser.IsOwner()
-	data.GuestLocations = s.cfg.Server.PublicLocations
-	data.LabelPrinting = data.IsAuthenticated && len(s.labels) > 0
-	if err := renderTemplate(w, name, data); err != nil {
-		log.Printf("Template execution error for %s: %v", name, err)
-		http.Error(w, "Template execution error", http.StatusInternalServerError)
-	}
-}
-
-// render404 serves the styled 404 page that links (and auto-redirects) back home.
-func (s *Server) render404(w http.ResponseWriter, r *http.Request) {
-	csrf := s.csrfToken(w, r) // sets the CSRF cookie, so it must run before WriteHeader
-	w.WriteHeader(http.StatusNotFound)
-	s.render(w, r, "404.html", PageData{
-		CSRFToken: csrf,
-	})
 }
 
 // syncItemShortlink automatically synchronizes the shortlink URL target as
@@ -1790,6 +1846,10 @@ func (s *Server) handleFolderView(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "location_folder.html", data)
 }
 
+// handlePublicItemView serves /<location>/<slug>. The item's owner gets the
+// item page at its canonical URL (renderItemOwner, item_view.go); anyone else
+// is sent to /s/<slug> whatever the location part says, so a guest never
+// learns where the item is kept from a URL (renderItemGuest, found.go).
 func (s *Server) handlePublicItemView(w http.ResponseWriter, r *http.Request) {
 	if s.gateGuest(w, r, s.cfg.Server.PublicItems) {
 		return
@@ -1823,8 +1883,17 @@ func (s *Server) handlePublicItemView(w http.ResponseWriter, r *http.Request) {
 	}
 	// A removed (soft-deleted) item is gone as far as visitors (and other
 	// users) are concerned; so is every item when items are not public.
-	if !isOwner && (item.LifecycleState == "removed" || !s.cfg.Server.PublicItems) {
+	if !isOwner && (item.LifecycleState == "removed" || !s.cfg.Server.PublicItems || link.LifecycleState == "removed") {
 		s.render404(w, r)
+		return
+	}
+
+	if !isOwner {
+		target := "/s/" + link.Slug
+		if r.URL.RawQuery != "" {
+			target += "?" + r.URL.RawQuery
+		}
+		http.Redirect(w, r, target, http.StatusFound)
 		return
 	}
 
@@ -1838,44 +1907,12 @@ func (s *Server) handlePublicItemView(w http.ResponseWriter, r *http.Request) {
 	if correctLocationSlug == "" {
 		correctLocationSlug = "default-room"
 	}
-
 	if correctLocationSlug != locationSlug {
 		http.Redirect(w, r, fmt.Sprintf("/%s/%s", correctLocationSlug, itemSlug), http.StatusMovedPermanently)
 		return
 	}
 
-	// Visitors who are not logged in get the "found item" card: the item's
-	// name, the owner's contact line and a report button — nothing else from
-	// the record.
-	if !isOwner {
-		s.renderFoundCard(w, r, item, link.Slug)
-		return
-	}
-
-	// Resolve the parent location details if available for breadcrumb fallback
-	var currentLoc *db.Location
-	if item.LocationID.Valid {
-		currentLoc, _ = s.db.GetLocation(owner, item.LocationID.Int64)
-	}
-
-	var cfMap map[string]string
-	_ = json.Unmarshal([]byte(item.CustomFields), &cfMap)
-
-	locations, _ := s.db.ListLocations(owner, false)
-	tags, _ := s.db.ListTags(owner, false)
-
-	data := PageData{
-		CSRFToken:       s.csrfToken(w, r),
-		ActiveNav:       "items",
-		Item:            item,
-		ViewMode:        true,
-		CustomFieldsMap: cfMap,
-		Locations:       locations,
-		Tags:            tags,
-		CurrentLocation: currentLoc,
-	}
-
-	s.render(w, r, "items.html", data)
+	s.renderItemOwner(w, r, item, link.Slug)
 }
 
 func (s *Server) handleItemMove(w http.ResponseWriter, r *http.Request) {

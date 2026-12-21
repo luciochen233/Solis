@@ -58,7 +58,7 @@ func TestGuestSeesFoundCardOnly(t *testing.T) {
 	s.syncItemShortlink(1, item.ID, 1)
 	link, _ := s.db.GetLinkByItemID(1, item.ID)
 
-	body := get(publicMux(s), "/default-room/"+link.Slug).Body.String()
+	body := get(publicMux(s), "/s/"+link.Slug).Body.String()
 	for _, want := range []string{"Trail camera", "Reward if returned", "If found, call the front desk", `action="/found/` + link.Slug + `"`, strings.ToUpper(link.Slug)} {
 		if !strings.Contains(body, want) {
 			t.Errorf("guest card lacks %q", want)
@@ -132,7 +132,7 @@ func TestFoundReportIsStoredWithCleanedInput(t *testing.T) {
 	}
 
 	// The thank-you state replaces the form.
-	if body := get(mux, "/default-room/"+slug+"?reported=1").Body.String(); !strings.Contains(body, "found-thanks") || strings.Contains(body, "found-form") {
+	if body := get(mux, "/s/"+slug+"?reported=1").Body.String(); !strings.Contains(body, "found-thanks") || strings.Contains(body, "found-form") {
 		t.Error("after reporting, the page should thank the finder and hide the form")
 	}
 }
@@ -349,16 +349,16 @@ func TestFoundMailDailyCap(t *testing.T) {
 // the Reply-To header of the notification.
 func TestCleanEmailAndMessage(t *testing.T) {
 	for in, want := range map[string]string{
-		"finder@example.test":                     "finder@example.test",
-		" a.b+tag@mail.example.co ":               "a.b+tag@mail.example.co",
-		"":                                        "",
-		"not-an-email":                            "",
-		"a@b":                                     "",
-		"a@example.test, b@example.test":          "",
-		"Name <a@example.test>":                   "",
-		"a@example.test\r\nBcc: x@example.test":   "",
-		"a@example.test\nBcc: x@example.test":     "",
-		"a b@example.test":                        "",
+		"finder@example.test":                   "finder@example.test",
+		" a.b+tag@mail.example.co ":             "a.b+tag@mail.example.co",
+		"":                                      "",
+		"not-an-email":                          "",
+		"a@b":                                   "",
+		"a@example.test, b@example.test":        "",
+		"Name <a@example.test>":                 "",
+		"a@example.test\r\nBcc: x@example.test": "",
+		"a@example.test\nBcc: x@example.test":   "",
+		"a b@example.test":                      "",
 		strings.Repeat("a", 65) + "@example.test": "",
 	} {
 		if got := cleanEmail(in); got != want {
@@ -378,7 +378,7 @@ func TestCleanEmailAndMessage(t *testing.T) {
 func TestFoundCardHasMessageContactsAndLocationButton(t *testing.T) {
 	s := webTestServer(t, nil)
 	_, slug := addItem(t, s, "Water bottle")
-	body := get(publicMux(s), "/default-room/"+slug).Body.String()
+	body := get(publicMux(s), "/s/"+slug).Body.String()
 	for _, want := range []string{`name="message"`, `name="phone"`, `name="email"`, `id="found-locate"`, `id="found-submit"`, `name="gps_lat"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("card lacks %s", want)

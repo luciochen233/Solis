@@ -5,10 +5,12 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -149,13 +151,21 @@ func (srv *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 			u = srv.sessionUser(r)
 		}
 		if u == nil {
-			// Check if it's an HTMX request. If so, trigger a client-side redirect
-			if r.Header.Get("HX-Request") == "true" {
-				w.Header().Set("HX-Redirect", "/admin/login")
+			// A script asking for JSON gets a JSON refusal it can show.
+			if strings.Contains(r.Header.Get("Accept"), "application/json") {
+				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusUnauthorized)
+				_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": translatorFor(defaultLang).T("api.signed_out"), "code": "session"})
 				return
 			}
-			http.Redirect(w, r, "/admin/login", http.StatusSeeOther)
+			// A page asks for the sign-in and comes back to itself after it.
+			target := "/admin/login"
+			if r.Method == http.MethodGet || r.Method == http.MethodHead {
+				if next := safeNext(r.URL.RequestURI()); next != "" && next != "/admin" {
+					target += "?next=" + url.QueryEscape(next)
+				}
+			}
+			http.Redirect(w, r, target, http.StatusSeeOther)
 			return
 		}
 		next(w, withUser(r, u))
@@ -213,11 +223,8 @@ func verifyCSRF(r *http.Request) bool {
 		return true
 	}
 
-	// 2. Verify via standard headers (useful for HTMX / AJAX calls)
+	// 2. Verify via the X-CSRF-Token header (fetch calls: Lucio.api, Solis.post)
 	headerToken := r.Header.Get("X-CSRF-Token")
-	if headerToken == "" {
-		headerToken = r.Header.Get("HX-CSRF-Token")
-	}
 	return subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(headerToken)) == 1
 }
 

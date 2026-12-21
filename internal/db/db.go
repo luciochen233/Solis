@@ -94,6 +94,10 @@ func migrate(conn *sql.DB) error {
 			return err
 		}
 	}
+	// Found reports gained a handled time: NULL means the report still needs a look.
+	if err := ensureColumn(conn, "found_reports", "handled_at", "TEXT"); err != nil {
+		return err
+	}
 
 	// Ensure lifecycle_state column exists in items, locations, tags, links (for existing databases)
 	for _, tableName := range []string{"items", "locations", "tags", "links"} {
@@ -101,7 +105,7 @@ func migrate(conn *sql.DB) error {
 		if err != nil {
 			return fmt.Errorf("pragma table_info for %s: %w", tableName, err)
 		}
-		
+
 		hasLifecycleState := false
 		for rows.Next() {
 			var cid int

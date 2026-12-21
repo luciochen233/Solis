@@ -182,8 +182,10 @@ func TestGuestPagesOffRequireLogin(t *testing.T) {
 	if rec := get(mux, "/default-room/"+slug, cookie); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Passport folder") {
 		t.Errorf("admin GET item page: got %d", rec.Code)
 	}
-	if rec := get(mux, "/s/"+slug, cookie); rec.Code != http.StatusMovedPermanently {
-		t.Errorf("admin GET /s/slug: got %d, want 301", rec.Code)
+	// The owner is sent on to the item's page, never with a permanent
+	// redirect: a guest gets the card at the same URL.
+	if rec := get(mux, "/s/"+slug, cookie); rec.Code != http.StatusFound || rec.Header().Get("Location") != "/default-room/"+slug {
+		t.Errorf("admin GET /s/slug: got %d %q, want 302 to the item page", rec.Code, rec.Header().Get("Location"))
 	}
 }
 
@@ -195,12 +197,14 @@ func TestPublicItemsWithPrivateLocations(t *testing.T) {
 	_, slug := addItem(t, s, "Blue umbrella")
 	mux := publicMux(s)
 
-	if rec := get(mux, "/s/"+slug); rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/default-room/"+slug {
-		t.Errorf("guest GET /s/slug: got %d %q, want 301 to the item page", rec.Code, rec.Header().Get("Location"))
+	// The guest gets the card at /s/<slug> itself, and the location URL sends
+	// them there.
+	if rec := get(mux, "/default-room/"+slug); rec.Code != http.StatusFound || rec.Header().Get("Location") != "/s/"+slug {
+		t.Errorf("guest GET item page: got %d %q, want 302 to /s/", rec.Code, rec.Header().Get("Location"))
 	}
-	rec := get(mux, "/default-room/"+slug)
+	rec := get(mux, "/s/"+slug)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Blue umbrella") {
-		t.Fatalf("guest GET item page: got %d", rec.Code)
+		t.Fatalf("guest GET /s/slug: got %d", rec.Code)
 	}
 	if strings.Contains(rec.Body.String(), `href="/default-room"`) {
 		t.Error("guest item page links to a location page that requires a login")
@@ -219,14 +223,16 @@ func TestRemovedItemHiddenFromGuests(t *testing.T) {
 	id, slug := addItem(t, s, "Camping stove")
 	mux := publicMux(s)
 
-	if rec := get(mux, "/default-room/"+slug); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Camping stove") {
-		t.Fatalf("guest GET item page: got %d", rec.Code)
+	if rec := get(mux, "/s/"+slug); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Camping stove") {
+		t.Fatalf("guest GET item card: got %d", rec.Code)
 	}
 	if err := s.db.SoftRemoveItem(1, id); err != nil {
 		t.Fatal(err)
 	}
-	if rec := get(mux, "/default-room/"+slug); rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), "Camping stove") {
-		t.Errorf("guest GET removed item: got %d, want 404 without the item name", rec.Code)
+	for _, path := range []string{"/s/" + slug, "/default-room/" + slug} {
+		if rec := get(mux, path); rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), "Camping stove") {
+			t.Errorf("guest GET removed item %s: got %d, want 404 without the item name", path, rec.Code)
+		}
 	}
 	if rec := get(mux, "/default-room/"+slug, sessionCookie(t, s)); rec.Code != http.StatusOK {
 		t.Errorf("admin GET removed item: got %d, want 200", rec.Code)

@@ -418,11 +418,96 @@ func routeCases() map[string]func(e *isoEnv) {
 
 		// Lists, searches and filters.
 		"GET /admin": func(e *isoEnv) {
-			e.listShowsNothingOfA("items list", e.get(e.bCookie, "/admin"), http.StatusOK, "Bolt wrench")
-			e.listShowsNothingOfA("items search", e.get(e.bCookie, "/admin?search=wrench&show_removed=1"), http.StatusOK, "Bolt wrench")
-			e.listShowsNothingOfA("items by A's location", e.get(e.bCookie, "/admin?location="+id(e.aGarage)), http.StatusOK)
-			e.listShowsNothingOfA("items by A's tag", e.get(e.bCookie, "/admin?tag="+id(e.aTag)), http.StatusOK)
+			// Home. The home page agent adds B's own things to want.
+			e.listShowsNothingOfA("home", e.get(e.bCookie, "/admin"), http.StatusOK)
 			e.sameAsMissing("GET /admin?view=", e.byID(http.MethodGet, "/admin?view={id}", nil), id(e.aItem), id(missingID))
+			// Old bookmarks of the list go to /admin/items with the same query.
+			rec := e.get(e.bCookie, "/admin?search=wrench")
+			e.listShowsNothingOfA("home old list query", rec, http.StatusFound)
+			if got := rec.Header().Get("Location"); got != "/admin/items?search=wrench" {
+				e.t.Errorf("old list query: redirect %q, want /admin/items?search=wrench", got)
+			}
+			// A has an open found report and B has none: B's nav shows no count.
+			if body := e.get(e.bCookie, "/admin").Body.String(); strings.Contains(body, `class="nav-count"`) {
+				e.t.Errorf("B's nav shows a found-report count")
+			}
+			if body := e.get(e.aCookie, "/admin").Body.String(); !strings.Contains(body, `class="nav-count"`) {
+				e.t.Errorf("A's nav does not show A's open found report")
+			}
+		},
+		"GET /admin/items": func(e *isoEnv) {
+			e.listShowsNothingOfA("items list", e.get(e.bCookie, "/admin/items"), http.StatusOK, "Bolt wrench")
+			e.listShowsNothingOfA("items search", e.get(e.bCookie, "/admin/items?search=wrench&show_removed=1"), http.StatusOK, "Bolt wrench")
+			e.listShowsNothingOfA("items by A's location", e.get(e.bCookie, "/admin/items?location="+id(e.aGarage)), http.StatusOK)
+			e.listShowsNothingOfA("items by A's tag", e.get(e.bCookie, "/admin/items?tag="+id(e.aTag)), http.StatusOK)
+			e.sameAsMissing("GET /admin/items?view=", e.byID(http.MethodGet, "/admin/items?view={id}", nil), id(e.aItem), id(missingID))
+		},
+		"POST /admin/items/move-many": func(e *isoEnv) {
+			moves := func(pairs ...[2]string) map[string]any {
+				var list []map[string]any
+				for _, p := range pairs {
+					item, _ := strconv.ParseInt(p[0], 10, 64)
+					loc, _ := strconv.ParseInt(p[1], 10, 64)
+					list = append(list, map[string]any{"id": item, "location_id": loc})
+				}
+				return map[string]any{"moves": list}
+			}
+			send := func(body func(ref string) map[string]any) func(string) *httptest.ResponseRecorder {
+				return func(ref string) *httptest.ResponseRecorder {
+					return e.postJSON(e.bCookie, "/admin/items/move-many", body(ref))
+				}
+			}
+			e.sameAsMissing("move-many A's item", send(func(ref string) map[string]any {
+				return moves([2]string{ref, id(e.bLoc)})
+			}), id(e.aItem), id(missingID))
+			e.sameAsMissing("move-many B's item into A's location", send(func(ref string) map[string]any {
+				return moves([2]string{id(e.bItem), ref})
+			}), id(e.aGarage), id(missingID))
+			// All or nothing: one of A's items among B's moves nothing at all.
+			e.sameAsMissing("move-many A's item among B's", send(func(ref string) map[string]any {
+				return moves([2]string{id(e.bItem), id(e.bArray)}, [2]string{ref, id(e.bArray)})
+			}), id(e.aItem), id(missingID))
+			if item, _ := e.s.db.GetItem(e.b.ID, e.bItem); item == nil || item.LocationID.Int64 != e.bLoc {
+				e.t.Errorf("a refused move-many moved B's item anyway")
+			}
+			// B's own move works, answers with B's ids only, and can be undone.
+			rec := e.postJSON(e.bCookie, "/admin/items/move-many", moves([2]string{id(e.bItem), id(e.bArray)}))
+			e.listShowsNothingOfA("move-many B's own item", rec, http.StatusOK, `"id":`+id(e.bItem), `"from":`+id(e.bLoc), `"to":`+id(e.bArray))
+			rec = e.postJSON(e.bCookie, "/admin/items/move-many", moves([2]string{id(e.bItem), id(e.bLoc)}))
+			e.listShowsNothingOfA("move-many B's item back", rec, http.StatusOK)
+			if item, _ := e.s.db.GetItem(e.b.ID, e.bItem); item == nil || item.LocationID.Int64 != e.bLoc {
+				e.t.Errorf("B's item did not move back")
+			}
+		},
+		"POST /admin/items/status-many": func(e *isoEnv) {
+			changes := func(ids ...string) map[string]any {
+				var list []map[string]any
+				for _, ref := range ids {
+					n, _ := strconv.ParseInt(ref, 10, 64)
+					list = append(list, map[string]any{"id": n, "status": "Lost"})
+				}
+				return map[string]any{"changes": list}
+			}
+			e.sameAsMissing("status-many A's item", func(ref string) *httptest.ResponseRecorder {
+				return e.postJSON(e.bCookie, "/admin/items/status-many", changes(ref))
+			}, id(e.aItem), id(missingID))
+			e.sameAsMissing("status-many A's item among B's", func(ref string) *httptest.ResponseRecorder {
+				return e.postJSON(e.bCookie, "/admin/items/status-many", changes(id(e.bItem), ref))
+			}, id(e.aItem), id(missingID))
+			if item, _ := e.s.db.GetItem(e.b.ID, e.bItem); item == nil || item.Status != "In Use" {
+				e.t.Errorf("a refused status-many changed B's item anyway")
+			}
+			rec := e.postJSON(e.bCookie, "/admin/items/status-many", changes(id(e.bItem)))
+			e.listShowsNothingOfA("status-many B's own item", rec, http.StatusOK, `"from":"In Use"`, `"to":"Lost"`)
+			back := e.postJSON(e.bCookie, "/admin/items/status-many", map[string]any{"changes": []map[string]any{{"id": e.bItem, "status": "In Use"}}})
+			e.listShowsNothingOfA("status-many B's item back", back, http.StatusOK)
+		},
+		"GET /admin/locations/tree.json": func(e *isoEnv) {
+			rec := e.get(e.bCookie, "/admin/locations/tree.json")
+			e.listShowsNothingOfA("location tree", rec, http.StatusOK, "Bolt cellar", "Bolt rack", "Bolt drawer")
+			if strings.Contains(rec.Body.String(), `"id":`+id(e.aGarage)) || strings.Contains(rec.Body.String(), `"id":1,`) {
+				e.t.Errorf("B's tree lists A's locations: %s", rec.Body.String())
+			}
 		},
 		"GET /admin/items/new": func(e *isoEnv) {
 			e.listShowsNothingOfA("new item form", e.get(e.bCookie, "/admin/items/new"), http.StatusOK)
@@ -555,8 +640,8 @@ func routeCases() map[string]func(e *isoEnv) {
 			// slug, and learns that it is taken (as any visitor can, by
 			// opening /s/<slug>). Nothing of A's changes.
 			rec := e.postForm(e.bCookie, "/admin/shortener/new", url.Values{"slug": {e.aLinkSlug}, "url": {"https://b.example/"}})
-			if !strings.Contains(rec.Header().Get("Location"), "already+exists") {
-				e.t.Errorf("B took A's slug: %d %s", rec.Code, rec.Header().Get("Location"))
+			if !strings.Contains(flashOf(rec), "toast.link.slug_exists") {
+				e.t.Errorf("B took A's slug: %d %s %q", rec.Code, rec.Header().Get("Location"), flashOf(rec))
 			}
 			e.checkAUnchanged("B's link with A's slug")
 		},
@@ -1040,6 +1125,17 @@ func TestMCPIsolation(t *testing.T) {
 	}
 }
 
+// flashOf returns the toast an answer queued (the solis_flash cookie), "" if none.
+func flashOf(rec *httptest.ResponseRecorder) string {
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == flashCookie {
+			v, _ := url.QueryUnescape(c.Value)
+			return v
+		}
+	}
+	return ""
+}
+
 // firstDifference shows where two answers part.
 func firstDifference(a, b string) string {
 	i := 0
@@ -1078,7 +1174,7 @@ func whoAmI(e *isoEnv, accessEmail string, cookie *http.Cookie) (string, *httpte
 	}
 	rec := httptest.NewRecorder()
 	e.mux.ServeHTTP(rec, req)
-	m := regexp.MustCompile(`class="sidebar-user-name">([^<]*)<`).FindStringSubmatch(rec.Body.String())
+	m := regexp.MustCompile(`data-user-name>([^<]*)<`).FindStringSubmatch(rec.Body.String())
 	if rec.Code != http.StatusOK || m == nil {
 		return "", rec
 	}

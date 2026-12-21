@@ -1,205 +1,69 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="{{.Lang}}">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{block "title" .}}{{T "app.title"}}{{end}}</title>
-    
-    <!-- Dynamic CSRF Metadata for HTMX requests -->
-    <meta name="csrf-token" content="{{.CSRFToken}}">
-    
-    <!-- Styles & Fonts -->
-    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-    <meta name="color-scheme" content="dark light">
-    <script>try{var t=localStorage.getItem("solis-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
-    <link rel="stylesheet" href="/static/css/styles.css?v=akari2">
-    
-    <!-- Self-contained scripts serving fully offline -->
-    <script src="/static/js/htmx.min.js"></script>
-    <script src="/static/js/main.js?v=akari"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{block "title" .}}{{T "app.title"}}{{end}}</title>
+  <meta name="color-scheme" content="dark light">
+  <meta name="csrf-token" content="{{.CSRFToken}}">
+  {{if not .IsAuthenticated}}<meta name="robots" content="noindex, nofollow">{{end}}
+  <link rel="icon" href="{{asset "brand/favicon.svg"}}" type="image/svg+xml">
+  <script src="{{asset "js/theme.js"}}"></script>
+  <link rel="stylesheet" href="{{asset "css/lucio.css"}}">
+  <link rel="stylesheet" href="{{asset "css/solis.css"}}">
+  {{template "solis-i18n" .}}
+  {{block "head" .}}{{end}}
+  <script src="{{asset "js/lucio.js"}}" defer></script>
+  <script src="{{asset "js/solis.js"}}" defer></script>
+  {{block "scripts" .}}{{end}}
 </head>
 <body>
-    <div class="app-container {{if not .IsAuthenticated}}public-layout{{end}}">
-        <!-- Sidebar Navigation -->
-        {{if .IsAuthenticated}}
-        <!-- Mobile Top Bar (hidden on desktop) -->
-        <header class="mobile-topbar">
-            <button type="button" class="mobile-menu-btn" aria-label="{{T "nav.menu"}}" aria-controls="sidebar" onclick="toggleSidebar()">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
-                </svg>
-            </button>
-            <div class="brand">
-                <svg class="brand-logo" viewBox="-10 -4 100 108" aria-hidden="true"><path d="M8.5 0V78A13.5 13.5 0 0 0 22 91.5H80" fill="none" stroke="currentColor" stroke-width="17"/><path class="ray" d="M47.6 70.7L71.9 61.1L71.1 58.2L45.2 62.0ZM44.9 61.5L61.2 40.9L59.1 38.8L38.5 55.1ZM38.0 54.8L41.8 28.9L38.9 28.1L29.3 52.4Z" transform="translate(0 22.727) scale(0.7727)"/></svg>
-                <span class="brand-name">Solis</span>
-            </div>
-        </header>
-        <!-- Backdrop shown behind the drawer on mobile -->
-        <div class="sidebar-backdrop" onclick="closeSidebar()"></div>
-        <aside class="sidebar" id="sidebar">
-            <div class="brand">
-                <svg class="brand-logo" viewBox="-10 -4 100 108" aria-hidden="true"><path d="M8.5 0V78A13.5 13.5 0 0 0 22 91.5H80" fill="none" stroke="currentColor" stroke-width="17"/><path class="ray" d="M47.6 70.7L71.9 61.1L71.1 58.2L45.2 62.0ZM44.9 61.5L61.2 40.9L59.1 38.8L38.5 55.1ZM38.0 54.8L41.8 28.9L38.9 28.1L29.3 52.4Z" transform="translate(0 22.727) scale(0.7727)"/></svg>
-                <span class="brand-name">Solis</span>
-            </div>
-            
-            <nav class="sidebar-nav">
-                <ul class="nav-list">
-                    <li class="nav-item {{if eq .ActiveNav "items"}}active{{end}}">
-                        <a href="/admin" class="nav-link">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z" />
-                            </svg>
-                            {{T "nav.assets"}}
-                        </a>
-                    </li>
-                    <li class="nav-item {{if eq .ActiveNav "locations"}}active{{end}}">
-                        <a href="/admin/locations" class="nav-link">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25s-7.5-4.108-7.5-11.25" />
-                            </svg>
-                            {{T "nav.locations"}}
-                        </a>
-                    </li>
-                    <li class="nav-item {{if eq .ActiveNav "tags"}}active{{end}}">
-                        <a href="/admin/tags" class="nav-link">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M9.568 3H5.25A2.25 2.25 0 003 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581a1.125 1.125 0 001.591 0l4.318-4.318a1.125 1.125 0 000-1.591l-9.581-9.581A2.25 2.25 0 009.568 3z" />
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 6h.008v.008H6V6z" />
-                            </svg>
-                            {{T "nav.tags"}}
-                        </a>
-                    </li>
-                    <li class="nav-item {{if eq .ActiveNav "shortener"}}active{{end}}">
-                        <a href="/admin/shortener" class="nav-link">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 011.242 7.244l-4.5 4.5a4.5 4.5 0 01-6.364-6.364l1.757-1.757m13.35-.622l1.757-1.757a4.5 4.5 0 00-6.364-6.364l-4.5 4.5a4.5 4.5 0 001.242 7.244" />
-                            </svg>
-                            {{T "nav.shortlinks"}}
-                        </a>
-                    </li>
-                    <li class="nav-item {{if eq .ActiveNav "print"}}active{{end}}">
-                        <a href="/admin/print" class="nav-link">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0110.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0a2.25 2.25 0 01-2.247 2.118H8.587A2.25 2.25 0 016.34 18m11.32 0h.008v.008h-.008V18zm-12 0h.008v.008H5.66V18zm0-11.25h12.75c.621 0 1.125.504 1.125 1.125v1.5c0 .621-.504 1.125-1.125 1.125H5.66c-.621 0-1.125-.504-1.125-1.125v-1.5c0-.621.504-1.125 1.125-1.125z" />
-                            </svg>
-                            {{T "nav.print_labels"}}
-                        </a>
-                    </li>
-                    <li class="nav-item {{if eq .ActiveNav "found"}}active{{end}}">
-                        <a href="/admin/found" class="nav-link">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
-                            </svg>
-                            {{T "nav.found"}}
-                        </a>
-                    </li>
-                </ul>
-            </nav>
-            
-            <!-- Sidebar Footer -->
-            <div class="sidebar-footer">
-                {{with .CurrentUser}}{{if .DisplayName}}
-                <p class="sidebar-user" title="{{.Email}}">
-                    <span class="sidebar-user-label">{{T "nav.signed_in_as"}}</span>
-                    <span class="sidebar-user-name">{{.DisplayName}}</span>
-                </p>
-                {{end}}{{end}}
-                <button type="button" class="theme-toggle" onclick="toggleTheme()" aria-label="{{T "nav.theme"}}" title="{{T "nav.theme"}}">
-                    <svg class="theme-icon-dark" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" /></svg>
-                    <svg class="theme-icon-light" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" /></svg>
-                    <span>{{T "nav.theme"}}</span>
-                </button>
-                <form action="/admin/logout" method="POST">
-                    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                    <button type="submit" class="btn btn-secondary" style="width: 100%;">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width:16px;height:16px;margin-right:4px;">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15M12 9l-3 3m0 0l3 3m-3-3h12.75" />
-                        </svg>
-                        {{T "nav.sign_out"}}
-                    </button>
-                </form>
-                <p class="release-label"><span lang="en">Solis Akari</span> · <span lang="zh">灯火</span></p>
-            </div>
-        </aside>
-        {{else}}
-        <!-- Premium Public Header -->
-        <header class="public-header">
-            <div class="public-brand">
-                <svg class="brand-logo" viewBox="-10 -4 100 108" aria-hidden="true"><path d="M8.5 0V78A13.5 13.5 0 0 0 22 91.5H80" fill="none" stroke="currentColor" stroke-width="17"/><path class="ray" d="M47.6 70.7L71.9 61.1L71.1 58.2L45.2 62.0ZM44.9 61.5L61.2 40.9L59.1 38.8L38.5 55.1ZM38.0 54.8L41.8 28.9L38.9 28.1L29.3 52.4Z" transform="translate(0 22.727) scale(0.7727)"/></svg>
-                <span class="brand-name">Solis</span>
-            </div>
-            <div class="public-nav">
-                <a href="/admin/login" class="btn btn-secondary">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width: 16px; height: 16px; margin-right: 4px;">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
-                    </svg>
-                    {{T "nav.admin_login"}}
-                </a>
-            </div>
-        </header>
-        {{end}}
-        
-        <!-- Main Content View Wrapper -->
-        <main class="main-wrapper">
-            {{template "content" .}}
-        </main>
-    </div>
-    
-    <!-- Dynamic Slide-in Alert Toasts -->
-    <div id="toast-container">
-        {{if .Toast}}
-            <div class="toast {{if eq .ToastType "success"}}toast-success{{else}}toast-error{{end}}">
-                <div class="toast-message">{{.Toast}}</div>
-                <button class="toast-close" onclick="dismissToast(this)">&times;</button>
-            </div>
-        {{end}}
-    </div>
-
-    <!-- QR Code Preview Modal -->
-    <div id="qr-modal-overlay" style="display:none; position:fixed; inset:0; z-index:9999; background:var(--color-overlay); backdrop-filter:blur(4px); justify-content:center; align-items:center;">
-        <div id="qr-modal-card" style="background:var(--color-bg-surface); border:1px solid var(--color-border); border-radius:var(--radius-lg); padding:2.5rem 2rem 2rem; max-width:380px; width:90%; box-shadow:var(--shadow-pop); display:flex; flex-direction:column; align-items:center; gap:1.25rem; position:relative; animation:qrModalIn 240ms cubic-bezier(0.2,0,0,1);">
-            <button onclick="closeQRModal()" style="position:absolute; top:0.75rem; right:0.75rem; background:none; border:none; font-size:1.5rem; cursor:pointer; color:var(--color-text-muted); line-height:1;" aria-label="Close">&times;</button>
-            <h3 style="font-family:var(--font-display); font-weight:600; font-size:1.25rem; color:var(--color-text-main); margin:0;">{{T "qr.preview"}}</h3>
-            <img id="qr-modal-image" src="" alt="QR Code" style="width:220px; height:220px; border:1px solid var(--color-border); border-radius:var(--radius-sm); background:#fff; padding:8px;">
-            <code id="qr-modal-link" style="font-family:var(--font-mono); background:var(--color-bg-base); padding:0.4rem 0.85rem; border-radius:var(--radius-sm); border:1px solid var(--color-border); font-weight:600; font-size:0.95rem; word-break:break-all; text-align:center;"></code>
-            <a id="qr-modal-download" download="" href="" class="btn btn-primary" style="width:100%; font-size:0.9rem; text-align:center;">{{T "qr.download"}}</a>
+  <a class="skip-link" href="#main">{{T "nav.skip"}}</a>
+{{if .IsAuthenticated}}
+  <div class="shell has-sidebar">
+    <header class="topbar">
+      <button class="menu-button" type="button" data-sidebar-toggle aria-expanded="false" aria-controls="sidebar" aria-label="{{T "nav.menu"}}">{{template "icon-menu"}}</button>
+      {{template "lockup" "/admin"}}
+      <div class="end">{{block "topbar-end" .}}{{end}}</div>
+    </header>
+    <aside class="sidebar" id="sidebar">
+      {{template "lockup" "/admin"}}
+      <nav class="nav" aria-label="{{T "nav.main"}}">
+        <a href="/admin"{{if eq .ActiveNav "home"}} aria-current="page"{{end}}>{{template "icon-house"}}{{T "nav.home"}}</a>
+        <a href="/admin/items"{{if eq .ActiveNav "assets"}} aria-current="page"{{end}}>{{template "icon-package"}}{{T "nav.assets"}}</a>
+        <a href="/admin/locations"{{if eq .ActiveNav "locations"}} aria-current="page"{{end}}>{{template "icon-map-pin"}}{{T "nav.locations"}}</a>
+        <a href="/admin/tags"{{if eq .ActiveNav "tags"}} aria-current="page"{{end}}>{{template "icon-tag"}}{{T "nav.tags"}}</a>
+        <a href="/admin/shortener"{{if eq .ActiveNav "shortener"}} aria-current="page"{{end}}>{{template "icon-link"}}{{T "nav.shortlinks"}}</a>
+        <a href="/admin/print"{{if eq .ActiveNav "print"}} aria-current="page"{{end}}>{{template "icon-printer"}}{{T "nav.print_labels"}}</a>
+        <a href="/admin/found"{{if eq .ActiveNav "found"}} aria-current="page"{{end}}>{{template "icon-inbox"}}{{T "nav.found"}}{{if .FoundCount}}<span class="nav-count"><span aria-hidden="true">{{.FoundCount}}</span><span class="visually-hidden">, {{TF "nav.found_open" .FoundCount}}</span></span>{{end}}</a>
+      </nav>
+      <div class="foot">
+        <div class="row">
+          {{with .CurrentUser}}<span class="host truncate"><span class="visually-hidden">{{T "nav.signed_in_as"}} </span><span data-user-name>{{.DisplayName}}</span></span>{{end}}
+          {{template "theme-toggle" .}}
         </div>
-    </div>
-    <style>
-        @keyframes qrModalIn {
-            from { opacity:0; transform:translateY(4px); }
-            to   { opacity:1; transform:translateY(0); }
-        }
-    </style>
-    <script>
-        function openQRModal(slug, name) {
-            var overlay = document.getElementById('qr-modal-overlay');
-            document.getElementById('qr-modal-image').src = '/admin/qr/' + slug;
-            document.getElementById('qr-modal-link').textContent = '/s/' + slug;
-            var dl = document.getElementById('qr-modal-download');
-            dl.href = '/admin/qr/' + slug;
-            dl.download = (name || slug) + '_QR.png';
-            overlay.style.display = 'flex';
-        }
-        function toggleTheme() {
-            var root = document.documentElement;
-            var current = root.getAttribute('data-theme') ||
-                (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
-            var next = current === 'dark' ? 'light' : 'dark';
-            root.setAttribute('data-theme', next);
-            try { localStorage.setItem('solis-theme', next); } catch (e) {}
-        }
-        function closeQRModal() {
-            document.getElementById('qr-modal-overlay').style.display = 'none';
-        }
-        document.addEventListener('click', function(e) {
-            if (e.target && e.target.id === 'qr-modal-overlay') closeQRModal();
-        });
-        document.addEventListener('keydown', function(e) {
-            if (e.key === 'Escape') closeQRModal();
-        });
-    </script>
+        <form action="/admin/logout" method="post">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <button class="btn ghost compact block" type="submit">{{template "icon-log-out"}}{{T "nav.sign_out"}}</button>
+        </form>
+        <p class="release">Solis Akari · <span lang="zh">灯火</span></p>
+      </div>
+    </aside>
+    <button class="sidebar-backdrop" type="button" aria-label="{{T "nav.close_menu"}}" tabindex="-1"></button>
+    <main class="main" id="main">{{template "content" .}}</main>
+  </div>
+  {{template "qr_dialog" .}}
+  {{template "move-dialog" .}}
+{{else}}
+  <div class="shell">
+    <header class="topbar">
+      {{template "lockup-static"}}
+      <div class="end">{{block "guest-topbar-end" .}}{{template "theme-toggle" .}}<a class="btn ghost compact" href="/admin/login">{{T "nav.sign_in"}}</a>{{end}}</div>
+    </header>
+    <main class="main narrow" id="main">{{template "content" .}}</main>
+    <footer class="shell-foot"><p class="release">Solis Akari · <span lang="zh">灯火</span></p></footer>
+  </div>
+{{end}}
+  {{template "toasts" .}}
 </body>
 </html>

@@ -1,3 +1,5 @@
+{{define "title"}}{{with .CurrentLocation}}{{.Name}} · Solis{{else}}{{T "app.title"}}{{end}}{{end}}
+
 {{define "content"}}
 <div class="folder-view-container">
     <!-- Folder View Header -->

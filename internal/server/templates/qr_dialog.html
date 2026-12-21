@@ -1,0 +1,11 @@
+{{/* The shared QR dialog (signed-in pages). Open it from any button:
+     <button class="btn secondary" type="button" data-qr="{{.ShortSlug}}" data-qr-name="{{.Name}}">{{template "icon-qr-code"}}QR code</button>
+     solis.js fills the picture, the link and the download name. */}}
+{{define "qr_dialog"}}<dialog class="dialog" id="qr-dialog" aria-labelledby="qr-title">
+  <div class="dialog-head"><h2 id="qr-title">{{T "qr.preview"}}</h2><button class="x" type="button" data-dialog-close aria-label="{{T "common.close"}}">{{template "icon-close"}}</button></div>
+  <div class="dialog-body">
+    <div class="paper qr-paper"><img id="qr-img" alt="" width="220" height="220"></div>
+    <code class="qr-link" id="qr-link"></code>
+  </div>
+  <div class="dialog-foot"><a class="btn primary" id="qr-download" download href="">{{template "icon-download"}}{{T "qr.download"}}</a></div>
+</dialog>{{end}}

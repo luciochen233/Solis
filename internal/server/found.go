@@ -19,10 +19,12 @@ import (
 // with the item's name, the owner's contact line and a button that reports
 // the find. Nothing else from the item record is shown.
 
-// renderFoundCard renders the guest view of an item.
+// renderItemGuest renders the guest view of an item (the "found item" card).
 // It is always the guest view, also for a signed-in user who is not the
-// item's owner.
-func (s *Server) renderFoundCard(w http.ResponseWriter, r *http.Request, item *db.Item, slug string) {
+// item's owner. It is served at /s/<slug> only: a guest is never sent to a
+// URL that carries the item's location (see handlePublicItemView), so
+// nothing here may link to or name the location.
+func (s *Server) renderItemGuest(w http.ResponseWriter, r *http.Request, item *db.Item, slug string) {
 	q := r.URL.Query()
 	s.render(w, r, "found.html", PageData{
 		CSRFToken:     s.csrfToken(w, r),
@@ -79,7 +81,9 @@ func (s *Server) handleFoundReport(w http.ResponseWriter, r *http.Request) {
 		s.render404(w, r)
 		return
 	}
-	itemURL := "/" + locationSlugOf(item) + "/" + link.Slug
+	// The finder comes back to the card at /s/<slug>, never to a URL that
+	// names the item's location.
+	itemURL := "/s/" + link.Slug
 
 	ip := s.clientIP(r)
 	if !s.foundIPLimiter.Allow(ip) || !s.foundAllLimiter.Allow("all") {
@@ -150,8 +154,6 @@ func (s *Server) handleAdminFound(w http.ResponseWriter, r *http.Request) {
 		ActiveNav:    "found",
 		FoundReports: reports,
 		MailReady:    s.foundNotifyTo(uid(r)) != "" && s.mailer.Configured(),
-		Toast:        r.URL.Query().Get("toast"),
-		ToastType:    r.URL.Query().Get("toast_type"),
 	})
 }
 
@@ -162,17 +164,11 @@ func (s *Server) handleAdminFoundDelete(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	_ = s.db.DeleteFoundReport(uid(r), id)
-	http.Redirect(w, r, "/admin/found?toast=Report+deleted&toast_type=success", http.StatusSeeOther)
+	s.flash(w, flashSuccess, "toast.found.deleted")
+	http.Redirect(w, r, "/admin/found", http.StatusSeeOther)
 }
 
 // ---- Helpers ----
-
-func locationSlugOf(item *db.Item) string {
-	if item.LocationSlug.Valid && item.LocationSlug.String != "" {
-		return item.LocationSlug.String
-	}
-	return "default-room"
-}
 
 // cleanPhone keeps only what a phone number can contain, so the value is safe
 // to store, show and put in an email.
