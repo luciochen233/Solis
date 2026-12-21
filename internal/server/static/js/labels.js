@@ -3,6 +3,10 @@
 //
 //   document.dispatchEvent(new CustomEvent('solis:print-labels', {detail: {ids: [3, 4]}}))
 //
+// When a print has ended (every job done, unconfirmed, failed or given up on)
+// it fires "solis:labels-printed" {ids, statuses} on document, so a page can
+// show the items' new "Last printed".
+//
 // Solis does not know what a label looks like: the label service draws it.
 // This dialog sends the choices made here (items, note, style, printer, copies)
 // to Solis, shows the bitmap the service returned, and after Print follows the
@@ -440,15 +444,15 @@
       state.requestId = null;
       state.unsureAt = 0;
       if (dialog.open) showRendering(answer);
-      watch(el.target.value, answer.jobs || []);
+      watch(el.target.value, answer.jobs || [], body.items.map(function (it) { return it.id; }));
     });
   }
 
   // watch follows the jobs of one print until each has ended, and only
   // reports: nothing is ever sent to the printer from here.
-  function watch(target, jobs) {
+  function watch(target, jobs, ids) {
     var r = run = {
-      key: state.key, target: target, started: Date.now(), background: !dialog.open, looked: false, guard: false,
+      key: state.key, target: target, ids: ids || [], started: Date.now(), background: !dialog.open, looked: false, guard: false,
       jobs: jobs.map(function (j, i) { return { id: j.id, page: (j.page != null ? j.page : i), status: j.status || 'queued', progress: j.progress || 0, error: '', final: false, slow: false, misses: 0 }; })
     };
     render();
@@ -491,6 +495,11 @@
   }
 
   function finished(r) {
+    // Pages that show "Last printed" refresh it (the server has recorded the
+    // print, and put the old value back for a failed page).
+    doc.dispatchEvent(new CustomEvent('solis:labels-printed', {
+      detail: { ids: r.ids.slice(), statuses: r.jobs.map(function (j) { return j.status; }) }
+    }));
     var shown = r === run && dialog.open && !r.background && r.key === state.key;
     if (!shown) {
       // The dialog was closed, or is open for other items: say how it ended.

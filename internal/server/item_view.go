@@ -63,6 +63,7 @@ type itemView struct {
 	PhotoW       int           // the photo's size in pixels, so the page keeps its place
 	PhotoH       int           // while it loads; 0 when unknown
 	BirthdayHint string        // the purchase date, a hint for logging the birthday
+	Printed      labelPrinted  // when the label was last sent to the label printer (labels_page.go)
 }
 
 // itemCrumb is one location on the item's path.
@@ -147,6 +148,7 @@ func (s *Server) renderItemOwner(w http.ResponseWriter, r *http.Request, item *d
 		Public:    s.cfg.Server.PublicItems,
 		QRFile:    slug + "-qr.png",
 		LabelFile: slug + "-label.png",
+		Printed:   labelPrintedOf(item.LabelPrintedAt),
 	}
 	if item.LocationID.Valid {
 		v.LocationID = item.LocationID.Int64

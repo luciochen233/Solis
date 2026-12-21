@@ -349,6 +349,7 @@ func (s *Server) routes() *routeMux {
 	// 13. Asynchronous move endpoints
 	mux.HandleFunc("POST /admin/items/move", s.requireAuth(s.requireCSRF(s.handleItemMove)))
 	mux.HandleFunc("POST /admin/items/status/{id}", s.requireAuth(s.requireCSRF(s.handleItemStatus)))
+	mux.HandleFunc("POST /admin/items/label-printed/clear", s.requireAuth(s.requireCSRF(s.handleLabelPrintedClear)))
 	mux.HandleFunc("POST /admin/locations/move", s.requireAuth(s.requireCSRF(s.handleLocationMove)))
 
 	// 14. Shared bulk endpoints (items_bulk.go): the Move-to dialog and status changes

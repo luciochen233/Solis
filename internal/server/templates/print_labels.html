@@ -67,6 +67,7 @@
       {{range $v.Tags}}<option value="{{.ID}}"{{if eq .ID $v.Tag}} selected{{end}}>{{.Name}}</option>{{end}}
     </select>{{template "sel-chevron"}}</div>
     {{end}}
+    <label class="check labels-unprinted"><input type="checkbox" id="labels-unprinted" name="unprinted" value="1" data-labels-filter{{if $v.Unprinted}} checked{{end}}>{{template "check-box"}}{{T "print.unprinted"}}</label>
     <button class="btn secondary" type="submit" data-js-hide>{{T "print.filter"}}</button>
     <a class="link-button" href="/admin/print" data-labels-clear data-labels-clear-bar{{if not $v.Filtered}} hidden{{end}}>{{T "print.clear_filters"}}</a>
   </div>
@@ -76,6 +77,7 @@
   <div class="labels-bar" role="region" aria-label="{{T "print.selection"}}">
     {{if $v.Rows}}<label class="check"><input type="checkbox" data-label-select-all>{{template "check-box"}}{{T "print.select_all"}}</label>{{end}}
     <p class="msg" data-label-count aria-live="polite">{{Tn "print.count" (len $v.Rows)}}</p>
+    <button type="button" class="link-button labels-clear-printed" data-label-clear-printed hidden><span class="long">{{T "print.clear_printed"}}</span><span class="short">{{T "print.clear_printed_short"}}</span></button>
     <div class="row">
       {{if .LabelPrinting}}<button type="button" class="btn primary" data-label-batch disabled>{{template "icon-printer"}}<span class="long">{{T "print.print_printer"}}</span><span class="short">{{T "print.print_printer_short"}}</span></button>{{end}}
       <button type="submit" class="btn secondary" name="view" value="sheet" data-label-sheet>{{template "icon-labels-file-text"}}<span class="long">{{T "print.print_sheet"}}</span><span class="short">{{T "print.print_sheet_short"}}</span></button>
@@ -92,15 +94,17 @@
             <th scope="col">{{T "print.col.name"}}</th>
             <th scope="col">{{T "print.col.location"}}</th>
             <th scope="col">{{T "print.col.link"}}</th>
+            <th scope="col">{{T "print.col.printed"}}</th>
           </tr>
         </thead>
         <tbody>
         {{range $v.Rows}}
-          <tr data-label-row data-name="{{.Search}}" data-places="{{.Places}}" data-tags="{{.TagIDs}}">
+          <tr data-label-row data-name="{{.Search}}" data-places="{{.Places}}" data-tags="{{.TagIDs}}" data-printed="{{.Printed.ISO}}">
             <td class="pick" data-label="{{T "print.col.select"}}"><label class="check"><input type="checkbox" name="id" value="{{.ID}}" data-label-item aria-label="{{TF "print.select_item" .Name}}">{{template "check-box"}}</label></td>
             <td class="name">{{if .Href}}<a href="{{.Href}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{if .Archived}}<span class="tag">{{T "print.archived"}}</span>{{end}}</td>
             <td class="dim" data-label="{{T "print.col.location"}}">{{if .Path}}{{.Path}}{{else}}{{T "print.no_location"}}{{end}}</td>
             <td class="dim link" data-label="{{T "print.col.link"}}">{{if .Slug}}s/{{.Slug}}{{else}}<span class="muted">{{T "print.no_link"}}</span>{{end}}</td>
+            <td class="dim printed" data-label="{{T "print.col.printed"}}" data-label-printed>{{if .Printed.ISO}}<time datetime="{{.Printed.ISO}}" title="{{.Printed.Full}}">{{.Printed.Date}}</time>{{else}}<span class="muted">{{T "print.never"}}</span>{{end}}</td>
           </tr>
         {{end}}
         </tbody>

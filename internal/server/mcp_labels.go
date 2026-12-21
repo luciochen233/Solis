@@ -2,10 +2,12 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strings"
 	"time"
 
+	"Solis/internal/db"
 	"Solis/internal/labelprint"
 )
 
@@ -176,8 +178,19 @@ func (s *Server) mcpPrintItemLabel(uid int64, args map[string]any) (any, error) 
 		return nil, failure
 	}
 
+	printedAt := s.recordLabelPrint(uid, order, rendering)
 	jobs := s.watchLabelJobs(ctx, order.Target, rendering.Jobs)
+	failed := false
+	for _, job := range jobs {
+		s.labelJobSeen(uid, order.Target.ID, job)
+		failed = failed || job.Status == labelprint.JobFailed
+	}
 	result := mcpLabelResult(order, rendering)
+	if printedAt != "" && !failed {
+		// What get_item now reports as label_printed_at for these items. After
+		// a failed page its items kept their old value, so nothing is claimed.
+		result["label_printed_at"] = db.LabelPrintedTime(sql.NullString{String: printedAt, Valid: true}).Format(time.RFC3339)
+	}
 	result["jobs"] = jobs
 	result["summary"] = labelJobSummary(jobs)
 	return result, nil

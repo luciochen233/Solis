@@ -32,6 +32,7 @@ type Item struct {
 	Tags           []Tag          // Loaded on demand
 	ShortSlug      string         // Generated or loaded short URL slug
 	LocationSlug   sql.NullString // Slug of assigned location
+	LabelPrintedAt sql.NullString // UTC "YYYY-MM-DD HH:MM:SS" of the last print on the label printer; NULL = never (or cleared)
 }
 
 func (d *DB) CreateItem(uid int64, item *Item, tagIDs []int64) (*Item, error) {
@@ -96,7 +97,7 @@ func (d *DB) GetItem(uid, id int64) (*Item, error) {
 			i.id, i.name, i.description, i.quantity, i.model_number, i.serial_number, i.status, 
 			i.location_id, l.name AS location_name, i.purchase_price, i.purchase_date, i.warranty_months, 
 			i.supplier, i.custom_fields, i.image_path, i.receipt_path, i.created_at, i.updated_at,
-			COALESCE(lk.slug, '') AS short_slug, i.lifecycle_state, l.slug AS location_slug, i.public_note, i.birthday, i.user_id
+			COALESCE(lk.slug, '') AS short_slug, i.lifecycle_state, l.slug AS location_slug, i.public_note, i.birthday, i.user_id, i.label_printed_at
 		FROM items i
 		LEFT JOIN locations l ON i.location_id = l.id AND l.user_id = i.user_id
 		LEFT JOIN links lk ON lk.item_id = i.id
@@ -220,7 +221,7 @@ func (d *DB) ListItems(uid int64, showRemoved bool) ([]Item, error) {
 			i.id, i.name, i.description, i.quantity, i.model_number, i.serial_number, i.status, 
 			i.location_id, l.name AS location_name, i.purchase_price, i.purchase_date, i.warranty_months, 
 			i.supplier, i.custom_fields, i.image_path, i.receipt_path, i.created_at, i.updated_at,
-			COALESCE(lk.slug, '') AS short_slug, i.lifecycle_state, l.slug AS location_slug, i.public_note, i.birthday, i.user_id
+			COALESCE(lk.slug, '') AS short_slug, i.lifecycle_state, l.slug AS location_slug, i.public_note, i.birthday, i.user_id, i.label_printed_at
 		FROM items i
 		LEFT JOIN locations l ON i.location_id = l.id AND l.user_id = i.user_id
 		LEFT JOIN links lk ON lk.item_id = i.id
@@ -352,7 +353,7 @@ func scanItem(row interface {
 	err := row.Scan(
 		&i.ID, &i.Name, &i.Description, &i.Quantity, &i.ModelNumber, &i.SerialNumber, &i.Status,
 		&locID, &locName, &price, &date, &warranty, &i.Supplier, &i.CustomFields, &i.ImagePath,
-		&i.ReceiptPath, &created, &updated, &i.ShortSlug, &i.LifecycleState, &locSlug, &i.PublicNote, &i.Birthday, &i.UserID,
+		&i.ReceiptPath, &created, &updated, &i.ShortSlug, &i.LifecycleState, &locSlug, &i.PublicNote, &i.Birthday, &i.UserID, &i.LabelPrintedAt,
 	)
 	if err != nil {
 		return nil, err
@@ -401,7 +402,7 @@ func (d *DB) ListItemsByLocation(uid, locID int64, showRemoved bool) ([]Item, er
 			i.id, i.name, i.description, i.quantity, i.model_number, i.serial_number, i.status, 
 			i.location_id, l.name AS location_name, i.purchase_price, i.purchase_date, i.warranty_months, 
 			i.supplier, i.custom_fields, i.image_path, i.receipt_path, i.created_at, i.updated_at,
-			COALESCE(lk.slug, '') AS short_slug, i.lifecycle_state, l.slug AS location_slug, i.public_note, i.birthday, i.user_id
+			COALESCE(lk.slug, '') AS short_slug, i.lifecycle_state, l.slug AS location_slug, i.public_note, i.birthday, i.user_id, i.label_printed_at
 		FROM items i
 		LEFT JOIN locations l ON i.location_id = l.id AND l.user_id = i.user_id
 		LEFT JOIN links lk ON lk.item_id = i.id

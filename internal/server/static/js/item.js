@@ -8,7 +8,9 @@
 //   a[data-lightbox]                 the photo in #photo-dialog
 // Archive, Remove, Restore and Delete forever are plain form posts that come back to this
 // page (next=<this page>); the status menu, two-step confirms and dialogs are lucio.js's;
-// Print label is solis.js's [data-print-items] (labels.js listens for solis:print-labels).
+// Print label is solis.js's [data-print-items] (labels.js listens for solis:print-labels);
+// when that print ends (solis:labels-printed) the "Last printed" line is refreshed. Its
+// Clear is a plain form post.
 (function () {
   'use strict';
 
@@ -48,6 +50,24 @@
       goWith(m.href, undoable ? res.op : { toast: res.op && res.op.title });
     });
   }
+
+  // ---- "Last printed": after a print of this item on the label printer ends, the line in
+  // the label card is replaced by the server's (fresh page, same markup), so it shows
+  // the new date, or the old one again when the print failed.
+  doc.addEventListener('solis:labels-printed', function (e) {
+    var ids = (e.detail && e.detail.ids) || [];
+    if (ids.indexOf(itemID) === -1) return;
+    var old = page.querySelector('[data-item-printed]');
+    if (!old) return;
+    fetch(location.pathname, { credentials: 'same-origin', headers: { Accept: 'text/html' } })
+      .then(function (res) { return res.ok ? res.text() : null; })
+      .then(function (html) {
+        if (!html) return;
+        var fresh = new DOMParser().parseFromString(html, 'text/html').querySelector('[data-item-printed]');
+        if (fresh) old.replaceWith(doc.importNode(fresh, true));
+      })
+      .catch(function () {});
+  });
 
   // Undo of a move made here: the item is back at its old place, whose URL differs.
   doc.addEventListener('solis:moved', function (e) {

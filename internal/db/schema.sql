@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS items (
     image_path      TEXT NOT NULL DEFAULT '',
     receipt_path    TEXT NOT NULL DEFAULT '',
     public_note     TEXT NOT NULL DEFAULT '',       -- shown to guests on the item's public page
+    label_printed_at TEXT,                          -- UTC datetime of the last print on the label printer; NULL = never or cleared
     lifecycle_state TEXT NOT NULL DEFAULT 'active',
     created_at      TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at      TEXT NOT NULL DEFAULT (datetime('now'))

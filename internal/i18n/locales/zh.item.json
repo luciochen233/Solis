@@ -92,5 +92,12 @@
   "item.found_alert_many": "%d 份拾获报告待处理",
   "item.report_open": "待处理",
   "item.report_handled": "已处理",
-  "item.report_open_link": "在拾获报告中查看"
+  "item.report_open_link": "在拾获报告中查看",
+  "item.last_printed": "上次打印",
+  "item.never_printed": "从未",
+  "item.clear_printed": "清除",
+  "item.clear_printed_label": "清除打印记录",
+  "toast.item.label_printed_cleared_one": "已清除打印记录",
+  "toast.item.label_printed_cleared": "已清除 %s 个物品的打印记录",
+  "toast.item.label_printed_none": "没有需要清除的打印记录"
 }

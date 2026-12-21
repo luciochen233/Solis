@@ -1,5 +1,6 @@
 // Labels page (print_labels.html): filters that work as you type, ticking
-// items, and the two actions on the ticked ones. Without JS the same form
+// items, the two actions on the ticked ones, and "Last printed" (clearing it,
+// and showing the new value when a print ends). Without JS the same form
 // filters on the server and the sheet button prints what is listed.
 (function () {
   'use strict';
@@ -25,9 +26,12 @@
   var q = form.querySelector('#labels-q');
   var loc = form.querySelector('#labels-location');
   var tag = form.querySelector('#labels-tag');
+  var unp = form.querySelector('#labels-unprinted');
+  var clearPrinted = form.querySelector('[data-label-clear-printed]');
   var tw = form.querySelector('.tw');
 
   function boxOf(row) { return row.querySelector('[data-label-item]'); }
+  function rowOf(box) { return box.closest('tr[data-label-row]'); }
   function visible() { return rows.filter(function (r) { return !r.hidden; }); }
   function ticked() { return visible().map(boxOf).filter(function (b) { return b.checked; }); }
 
@@ -41,6 +45,7 @@
     }
     count.textContent = n ? S.tn('print.selected', n) : S.tn('print.count', shown.length);
     if (batch) batch.disabled = n === 0;
+    if (clearPrinted) clearPrinted.hidden = !ticked().some(function (b) { return !!rowOf(b).getAttribute('data-printed'); });
     sheet.disabled = n === 0;
     if (none) none.hidden = shown.length > 0;
     if (tw) tw.hidden = shown.length === 0;
@@ -51,22 +56,25 @@
     var needle = (q && q.value || '').trim().toLowerCase();
     var place = loc && loc.value;
     var tagID = tag && tag.value;
+    var onlyNew = !!(unp && unp.checked);
     rows.forEach(function (r) {
       var ok = (!needle || (r.getAttribute('data-name') || '').indexOf(needle) !== -1) &&
         (!place || (' ' + r.getAttribute('data-places') + ' ').indexOf(' ' + place + ' ') !== -1) &&
-        (!tagID || (' ' + r.getAttribute('data-tags') + ' ').indexOf(' ' + tagID + ' ') !== -1);
+        (!tagID || (' ' + r.getAttribute('data-tags') + ' ').indexOf(' ' + tagID + ' ') !== -1) &&
+        (!onlyNew || !r.getAttribute('data-printed'));
       r.hidden = !ok;
       // A hidden row is not part of the selection: what is printed is what is seen.
       if (!ok) boxOf(r).checked = false;
     });
     refresh();
     var clearBar = form.querySelector('[data-labels-clear-bar]');
-    if (clearBar) clearBar.hidden = !(needle || place || tagID);
+    if (clearBar) clearBar.hidden = !(needle || place || tagID || onlyNew);
     // Keep the address in step, so a reload or "Back to labels" keeps the filters.
     var params = new URLSearchParams();
     if (needle) params.set('q', q.value.trim());
     if (place) params.set('location', place);
     if (tagID) params.set('tag', tagID);
+    if (onlyNew) params.set('unprinted', '1');
     var s = params.toString();
     history.replaceState(null, '', '/admin/print' + (s ? '?' + s : ''));
   }
@@ -74,7 +82,7 @@
   form.addEventListener('input', function (e) { if (e.target === q) filter(); });
   form.addEventListener('change', function (e) {
     var t = e.target;
-    if (t === loc || t === tag) { filter(); return; }
+    if (t === loc || t === tag || t === unp) { filter(); return; }
     if (t === all) {
       visible().forEach(function (r) { boxOf(r).checked = all.checked; });
       refresh();
@@ -108,7 +116,66 @@
     if (q) q.value = '';
     if (loc) loc.value = '';
     if (tag) tag.value = '';
+    if (unp) unp.checked = false;
     filter();
+  });
+
+  // ---- "Last printed"
+
+  // setPrinted shows a row's new value: cell is the server's cell for it, or
+  // null for "Never".
+  function setPrinted(row, iso, cell) {
+    row.setAttribute('data-printed', iso || '');
+    var td = row.querySelector('[data-label-printed]');
+    if (!td) return;
+    if (cell) {
+      td.replaceChildren.apply(td, Array.prototype.map.call(cell.childNodes, function (n) { return doc.importNode(n, true); }));
+    } else {
+      td.replaceChildren(window.Lucio.h('span', { class: 'muted', text: S.t('print.never') }));
+    }
+  }
+
+  // Clear the selected rows' "Last printed" (the button shows only when one has a value).
+  if (clearPrinted) {
+    clearPrinted.addEventListener('click', function () {
+      var boxes = ticked().filter(function (b) { return !!rowOf(b).getAttribute('data-printed'); });
+      if (!boxes.length) return;
+      clearPrinted.disabled = true;
+      S.post('/admin/items/label-printed/clear', { id: boxes.map(function (b) { return b.value; }) }).then(function (answer) {
+        clearPrinted.disabled = false;
+        var n = (answer && answer.cleared) || 0;
+        boxes.forEach(function (b) { setPrinted(rowOf(b), '', null); });
+        window.Lucio.toast(n ? S.tn('print.cleared', n) : S.t('print.cleared_none'), n ? 'success' : 'info');
+        filter();
+      }, function () {
+        clearPrinted.disabled = false;
+        window.Lucio.toast(S.t('print.clear_failed'), 'danger');
+      });
+    });
+  }
+
+  // After a print on the label printer has ended, read the rows' values from the
+  // server (a failed page keeps its old value) and show them. With "Not printed
+  // yet" on, the printed rows leave the list, and with it the selection.
+  doc.addEventListener('solis:labels-printed', function (e) {
+    var ids = ((e.detail && e.detail.ids) || []).map(String);
+    if (!ids.length) return;
+    fetch('/admin/print', { credentials: 'same-origin', headers: { Accept: 'text/html' } })
+      .then(function (res) { return res.ok ? res.text() : null; })
+      .then(function (html) {
+        if (!html) return;
+        var fresh = new DOMParser().parseFromString(html, 'text/html');
+        rows.forEach(function (row) {
+          var id = boxOf(row).value;
+          if (ids.indexOf(id) === -1) return;
+          var box = fresh.querySelector('tr[data-label-row] [data-label-item][value="' + id + '"]');
+          var other = box && box.closest('tr[data-label-row]');
+          if (!other) return;
+          setPrinted(row, other.getAttribute('data-printed'), other.getAttribute('data-printed') ? other.querySelector('[data-label-printed]') : null);
+        });
+        filter();
+      })
+      .catch(function () {});
   });
 
   filter(); // a reload may bring ticked boxes and typed filters back

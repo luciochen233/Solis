@@ -56,13 +56,17 @@
 .labels-bar .msg { flex: 1; margin: 0; font: 400 12px/1.4 var(--lucio-font-mono); letter-spacing: 0.04em; color: var(--fg-muted); font-variant-numeric: tabular-nums; }
 .labels-bar .row { display: flex; gap: var(--lucio-space-2); flex-wrap: wrap; }
 .labels-bar .short { display: none; }
+/* "Clear last printed" sits right after the count, a quiet link: it never widens the bar. */
+.labels-bar .msg:has(+ .labels-clear-printed:not([hidden])) { flex: 0 1 auto; }
+.labels-clear-printed { margin-right: auto; font-size: 14px; white-space: nowrap; }
 .labels-note { margin: 0 0 var(--lucio-space-3); }
 
 .labels-table td.pick, .labels-table th.pick { width: 1px; padding-right: 0; }
 .labels-table .check { min-height: 24px; }
 .labels-table td.name { overflow-wrap: anywhere; }
 .labels-table td.name .tag { margin-left: var(--lucio-space-2); vertical-align: 1px; }
-.labels-table td.link { font: 400 12px/1.4 var(--lucio-font-mono); letter-spacing: 0.04em; white-space: nowrap; }
+.labels-table td.link, .labels-table td.printed { font: 400 12px/1.4 var(--lucio-font-mono); letter-spacing: 0.04em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.labels-table td.printed time { color: var(--fg); }
 .labels-table tr[hidden] { display: none; }
 .labels-none[hidden], .labels-page [hidden] { display: none; }
 .labels-none { margin-top: var(--lucio-space-3); }
@@ -71,6 +75,8 @@
   /* The bar sits at the bottom, over the list, where the thumb is. */
   .labels-bar { position: fixed; left: var(--lucio-space-4); right: var(--lucio-space-4); bottom: var(--lucio-space-4); top: auto; margin: 0; box-shadow: var(--shadow-pop); padding-bottom: calc(var(--lucio-space-2) + env(safe-area-inset-bottom)); }
   .labels-bar .msg { flex: 1; text-align: right; }
+  .labels-bar .msg:has(+ .labels-clear-printed:not([hidden])) { flex: 1 1 auto; }
+  .labels-clear-printed { margin-right: 0; min-height: 44px; }
   .labels-bar .row { flex: 1 1 100%; flex-wrap: nowrap; }
   .labels-bar .row .btn { flex: 1 1 0; min-width: 0; }
   .labels-bar .long { display: none; }

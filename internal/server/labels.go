@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -407,10 +408,11 @@ func (s *Server) handleLabelPrint(w http.ResponseWriter, r *http.Request) {
 		writeLabelFailure(w, err)
 		return
 	}
-	s.labelJobs.add(uid(r), order.Target.ID, rendering.Jobs)
+	printedAt := s.recordLabelPrint(uid(r), order, rendering)
 	log.Printf("labels: %d label(s) x %d sent to %q, %d job(s)", len(order.Sent), order.Request.Copies, order.Target.ID, len(rendering.Jobs))
 	writeLabelJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "entries": order.Sent, "pages": rendering.Pages, "warnings": rendering.Warnings, "jobs": rendering.Jobs,
+		"printed_at": printedAt,
 	})
 }
 
@@ -433,6 +435,7 @@ func (s *Server) handleLabelJob(w http.ResponseWriter, r *http.Request) {
 		writeLabelFailure(w, err)
 		return
 	}
+	s.labelJobSeen(uid(r), target.ID, *job)
 	writeLabelJSON(w, http.StatusOK, map[string]any{"ok": true, "job": job})
 }
 
@@ -441,13 +444,29 @@ func (s *Server) handleLabelJob(w http.ResponseWriter, r *http.Request) {
 var errLabelJobUnknown = errors.New("no such print job")
 
 // labelJobOwners remembers which user started which print job, so the
-// dialog's job polling (handleLabelJob) only ever shows a user their own.
+// dialog's job polling (handleLabelJob) only ever shows a user their own,
+// and what each print did to its items' "Last printed", so a job seen to
+// have failed can give those items their previous value back.
 // It lives in memory: after a restart old jobs are simply unknown, which
-// only matters to a dialog that was open across the restart.
+// only matters to a dialog that was open across the restart (and a failure
+// seen after a restart is not reverted).
 type labelJobOwners struct {
-	mu    sync.Mutex
-	owner map[string]int64 // target + "/" + job id -> user id
-	order []string         // oldest first, to bound the map
+	mu     sync.Mutex
+	owner  map[string]int64             // target + "/" + job id -> user id
+	prints map[string]*labelPrintRecord // target + "/" + job id -> the print it belongs to
+	order  []string                     // oldest first, to bound the maps
+}
+
+// labelPrintRecord is one print's "Last printed" bookkeeping.
+type labelPrintRecord struct {
+	uid int64
+	at  string // the label_printed_at value this print set
+	// prev holds, per item, the value from before this print, for items that
+	// may still be reverted: an item leaves it once reverted, or once a later
+	// print of the same user has set its value again.
+	prev  map[int64]sql.NullString
+	pages map[int][]int64 // page index -> the items on that page (one job per page)
+	all   []int64
 }
 
 const labelJobMemory = 2000
@@ -455,6 +474,10 @@ const labelJobMemory = 2000
 func (o *labelJobOwners) add(uid int64, target string, jobs []labelprint.Job) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	o.addLocked(uid, target, jobs)
+}
+
+func (o *labelJobOwners) addLocked(uid int64, target string, jobs []labelprint.Job) {
 	if o.owner == nil {
 		o.owner = map[string]int64{}
 	}
@@ -467,6 +490,7 @@ func (o *labelJobOwners) add(uid int64, target string, jobs []labelprint.Job) {
 	}
 	for len(o.order) > labelJobMemory {
 		delete(o.owner, o.order[0])
+		delete(o.prints, o.order[0])
 		o.order = o.order[1:]
 	}
 }
@@ -476,4 +500,112 @@ func (o *labelJobOwners) owns(uid int64, target, jobID string) bool {
 	defer o.mu.Unlock()
 	owner, ok := o.owner[target+"/"+jobID]
 	return ok && owner == uid
+}
+
+// recordLabelPrint is called once the label service has accepted a print: it
+// remembers the jobs as the user's and sets "Last printed" on every item of
+// the print (a job that later ends unconfirmed counts as printed: it very
+// likely did). It returns the stored time, "" when nothing was recorded. A
+// repeated request id brings back the same jobs: the print is recorded once.
+func (s *Server) recordLabelPrint(uid int64, order *labelOrder, rendering *labelprint.Rendering) string {
+	target := order.Target.ID
+	o := &s.labelJobs
+	o.mu.Lock()
+	for _, job := range rendering.Jobs {
+		if rec := o.prints[target+"/"+job.ID]; rec != nil && rec.uid == uid {
+			o.mu.Unlock()
+			return rec.at
+		}
+	}
+	o.addLocked(uid, target, rendering.Jobs)
+	o.mu.Unlock()
+	if len(rendering.Jobs) == 0 || len(order.Sent) == 0 {
+		return ""
+	}
+
+	rec := &labelPrintRecord{uid: uid, at: time.Now().UTC().Format(db.LabelPrintedFormat), pages: map[int][]int64{}}
+	seen := map[int64]bool{}
+	for _, sent := range order.Sent {
+		if !seen[sent.ItemID] {
+			seen[sent.ItemID] = true
+			rec.all = append(rec.all, sent.ItemID)
+		}
+	}
+	for p, page := range rendering.Pages {
+		for _, e := range page.Entries {
+			if e >= 0 && e < len(order.Sent) {
+				rec.pages[p] = append(rec.pages[p], order.Sent[e].ItemID)
+			}
+		}
+	}
+	prev, err := s.db.MarkLabelsPrinted(uid, rec.all, rec.at)
+	if err != nil {
+		log.Printf("labels: last printed not recorded for user %d: %v", uid, err)
+		return ""
+	}
+	rec.prev = prev
+
+	o.mu.Lock()
+	if o.prints == nil {
+		o.prints = map[string]*labelPrintRecord{}
+	}
+	// A later print wins: an earlier print of these items that fails from now
+	// on must not take this print's value away.
+	for _, other := range o.prints {
+		if other.uid == uid && other != rec {
+			for id := range prev {
+				delete(other.prev, id)
+			}
+		}
+	}
+	for _, job := range rendering.Jobs {
+		if key := target + "/" + job.ID; o.owner[key] == uid {
+			o.prints[key] = rec
+		}
+	}
+	o.mu.Unlock()
+
+	for _, job := range rendering.Jobs {
+		s.labelJobSeen(uid, target, job)
+	}
+	return rec.at
+}
+
+// labelJobSeen is told every job status Solis learns. When a job has failed,
+// the items on its page get back the "Last printed" they had before that
+// print, where they still hold the value the print set (a later print or a
+// clear is never undone). A job whose page is unknown reverts the whole print.
+func (s *Server) labelJobSeen(uid int64, target string, job labelprint.Job) {
+	if job.Status != labelprint.JobFailed {
+		return
+	}
+	o := &s.labelJobs
+	o.mu.Lock()
+	rec := o.prints[target+"/"+job.ID]
+	if rec == nil || rec.uid != uid {
+		o.mu.Unlock()
+		return
+	}
+	items, ok := rec.pages[job.Page]
+	if !ok {
+		items = rec.all
+	}
+	type revert struct {
+		id   int64
+		prev sql.NullString
+	}
+	var todo []revert
+	for _, id := range items {
+		if p, ok := rec.prev[id]; ok {
+			todo = append(todo, revert{id, p})
+			delete(rec.prev, id)
+		}
+	}
+	at := rec.at
+	o.mu.Unlock()
+	for _, rv := range todo {
+		if _, err := s.db.RevertLabelPrinted(uid, rv.id, rv.prev, at); err != nil {
+			log.Printf("labels: last printed of item %d not reverted: %v", rv.id, err)
+		}
+	}
 }

@@ -92,5 +92,12 @@
   "item.found_alert_many": "%d open found reports",
   "item.report_open": "Open",
   "item.report_handled": "Handled",
-  "item.report_open_link": "Open in found reports"
+  "item.report_open_link": "Open in found reports",
+  "item.last_printed": "Last printed",
+  "item.never_printed": "Never",
+  "item.clear_printed": "Clear",
+  "item.clear_printed_label": "Clear last printed",
+  "toast.item.label_printed_cleared_one": "Last printed cleared",
+  "toast.item.label_printed_cleared": "Last printed cleared on %s items",
+  "toast.item.label_printed_none": "Nothing to clear"
 }

@@ -179,6 +179,15 @@
         {{- end}}
         <a class="btn secondary" href="#" download="{{$v.LabelFile}}" data-label-download hidden>{{template "icon-download"}}{{T "item.download_label"}}</a>
       </div>
+      {{- if or $.LabelPrinting $v.Printed.ISO}}
+      <div class="item-printed" data-item-printed>
+        <p class="item-printed-line"><span class="item-printed-label">{{T "item.last_printed"}}</span>
+          {{- if $v.Printed.ISO}}<time class="lucio-data" datetime="{{$v.Printed.ISO}}" title="{{$v.Printed.Full}}">{{$v.Printed.Date}}</time>{{else}}<span class="lucio-data muted">{{T "item.never_printed"}}</span>{{end}}</p>
+        {{- if $v.Printed.ISO}}
+        <form method="post" action="/admin/items/label-printed/clear"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="id" value="{{$i.ID}}"><input type="hidden" name="next" value="{{$v.URL}}"><button class="link-button" type="submit" aria-label="{{T "item.clear_printed_label"}}">{{T "item.clear_printed"}}</button></form>
+        {{- end}}
+      </div>
+      {{- end}}
       {{- if $v.ShortURL}}
       <div class="item-link">
         <p class="item-link-label">{{T "item.short_link"}}</p>

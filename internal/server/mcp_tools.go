@@ -1158,7 +1158,8 @@ type mcpItemSummary struct {
 	Tags           []string `json:"tags,omitempty"`
 	ModelNumber    string   `json:"model_number,omitempty"`
 	Birthday       string   `json:"birthday,omitempty"`
-	LifecycleState string   `json:"lifecycle_state,omitempty"` // only when not active
+	LabelPrinted   string   `json:"label_printed_at,omitempty"` // UTC, when the label was last sent to the label printer
+	LifecycleState string   `json:"lifecycle_state,omitempty"`  // only when not active
 }
 
 type mcpItem struct {
@@ -1175,6 +1176,7 @@ type mcpItem struct {
 	PurchasePrice  *float64        `json:"purchase_price,omitempty"`
 	PurchaseDate   string          `json:"purchase_date,omitempty"`
 	Birthday       string          `json:"birthday,omitempty"`
+	LabelPrinted   string          `json:"label_printed_at,omitempty"` // UTC, when the label was last sent to the label printer
 	WarrantyMonths *int64          `json:"warranty_months,omitempty"`
 	Supplier       string          `json:"supplier,omitempty"`
 	CustomFields   json.RawMessage `json:"custom_fields,omitempty"`
@@ -1207,6 +1209,14 @@ type mcpTag struct {
 	LifecycleState string `json:"lifecycle_state,omitempty"` // only when not active
 }
 
+// mcpLabelPrinted is an item's "Last printed" as RFC 3339 UTC ("" when never).
+func mcpLabelPrinted(item db.Item) string {
+	if t := db.LabelPrintedTime(item.LabelPrintedAt); !t.IsZero() {
+		return t.Format(time.RFC3339)
+	}
+	return ""
+}
+
 func hideActive(state string) string {
 	if state == "active" {
 		return ""
@@ -1222,6 +1232,7 @@ func toMCPItemSummary(item db.Item, idx *mcpLocIndex) mcpItemSummary {
 		Status:         item.Status,
 		ModelNumber:    item.ModelNumber,
 		Birthday:       item.Birthday.String,
+		LabelPrinted:   mcpLabelPrinted(item),
 		LifecycleState: hideActive(item.LifecycleState),
 	}
 	if item.LocationID.Valid {
@@ -1272,6 +1283,7 @@ func (s *Server) toMCPItem(item db.Item, idx *mcpLocIndex) mcpItem {
 	if item.Birthday.Valid {
 		response.Birthday = item.Birthday.String
 	}
+	response.LabelPrinted = mcpLabelPrinted(item)
 	if item.WarrantyMonths.Valid {
 		response.WarrantyMonths = &item.WarrantyMonths.Int64
 	}

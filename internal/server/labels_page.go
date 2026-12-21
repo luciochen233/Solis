@@ -1,12 +1,14 @@
 package server
 
 import (
+	"database/sql"
 	"html/template"
 	"log"
 	"net/url"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"Solis/internal/db"
 )
@@ -143,7 +145,10 @@ type labelsView struct {
 	Query    string
 	Location int64
 	Tag      int64
-	Filtered bool // a filter is set
+	// Unprinted: ?unprinted=1, only items whose label was never printed (or
+	// whose "Last printed" was cleared).
+	Unprinted bool
+	Filtered  bool // a filter is set
 
 	Sheet    bool         // ?view=sheet
 	Labels   []labelRow   // the sheet's labels
@@ -160,6 +165,25 @@ type labelRow struct {
 	Places   string // the location and its ancestors' ids, space-separated (client filter)
 	TagIDs   string // space-separated (client filter)
 	Search   string // lower-cased name for the client filter
+	Printed  labelPrinted
+}
+
+// labelPrinted is an item's "Last printed", ready to show: the server's local
+// date, the full time for a tooltip and the RFC 3339 value for <time datetime>
+// and the client filter. All empty when the label was never printed.
+type labelPrinted struct {
+	Date string // 2026-12-20
+	Full string // 2026-12-20 14:03 CET
+	ISO  string // 2026-12-20T13:03:00Z
+}
+
+func labelPrintedOf(v sql.NullString) labelPrinted {
+	t := db.LabelPrintedTime(v)
+	if t.IsZero() {
+		return labelPrinted{}
+	}
+	local := t.In(time.Local)
+	return labelPrinted{Date: local.Format("2006-01-02"), Full: local.Format("2006-01-02 15:04 MST"), ISO: t.Format(time.RFC3339)}
 }
 
 type labelPlace struct {
@@ -222,11 +246,12 @@ func (s *Server) labelsPageData(uid int64, q url.Values) (labelsView, error) {
 	v.Query = strings.TrimSpace(q.Get("q"))
 	v.Location, _ = strconv.ParseInt(q.Get("location"), 10, 64)
 	v.Tag, _ = strconv.ParseInt(q.Get("tag"), 10, 64)
-	v.Filtered = v.Query != "" || v.Location > 0 || v.Tag > 0
+	v.Unprinted = q.Get("unprinted") == "1"
+	v.Filtered = v.Query != "" || v.Location > 0 || v.Tag > 0 || v.Unprinted
 	needle := strings.ToLower(v.Query)
 
 	for _, it := range items {
-		row := labelRow{ID: it.ID, Name: it.Name, Archived: it.LifecycleState == "archived", Slug: it.ShortSlug, Search: strings.ToLower(it.Name)}
+		row := labelRow{ID: it.ID, Name: it.Name, Archived: it.LifecycleState == "archived", Slug: it.ShortSlug, Search: strings.ToLower(it.Name), Printed: labelPrintedOf(it.LabelPrintedAt)}
 		var ids []string
 		if it.LocationID.Valid {
 			row.Path = pathOf(it.LocationID.Int64)
@@ -262,6 +287,9 @@ func (s *Server) labelsPageData(uid int64, q url.Values) (labelsView, error) {
 		if v.Tag > 0 && !hasTag {
 			continue
 		}
+		if v.Unprinted && row.Printed.ISO != "" {
+			continue
+		}
 		v.Rows = append(v.Rows, row)
 	}
 
@@ -274,6 +302,9 @@ func (s *Server) labelsPageData(uid int64, q url.Values) (labelsView, error) {
 	}
 	if v.Tag > 0 {
 		list.Set("tag", strconv.FormatInt(v.Tag, 10))
+	}
+	if v.Unprinted {
+		list.Set("unprinted", "1")
 	}
 	v.BackHref = template.URL("/admin/print")
 	if enc := list.Encode(); enc != "" {

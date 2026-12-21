@@ -587,6 +587,57 @@ func routeCases() map[string]func(e *isoEnv) {
 			}
 		},
 
+		"POST /admin/items/label-printed/clear": func(e *isoEnv) {
+			// A's item has a "Last printed" B must not be able to clear (or learn about).
+			if _, err := e.s.db.MarkLabelsPrinted(1, []int64{e.aItem}, "2026-12-01 10:00:00"); err != nil {
+				e.t.Fatal(err)
+			}
+			e.baseline = e.snapshotA()
+			mark := func() {
+				if _, err := e.s.db.MarkLabelsPrinted(e.b.ID, []int64{e.bItem}, "2026-12-02 10:00:00"); err != nil {
+					e.t.Fatal(err)
+				}
+			}
+			clear := func(next string, wantJSON bool) func(ref string) *httptest.ResponseRecorder {
+				return func(ref string) *httptest.ResponseRecorder {
+					mark() // B's own item has a value every time: the answers must still match
+					form := url.Values{"id": {ref, id(e.bItem)}}
+					if next != "" {
+						form.Set("next", next)
+					}
+					if !wantJSON {
+						return e.postForm(e.bCookie, "/admin/items/label-printed/clear", form)
+					}
+					form.Set("csrf_token", isoCSRF)
+					req := httptest.NewRequest(http.MethodPost, "/admin/items/label-printed/clear", strings.NewReader(form.Encode()))
+					req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+					req.Header.Set("Accept", "application/json")
+					req.Header.Set("X-CSRF-Token", isoCSRF)
+					req.AddCookie(&http.Cookie{Name: "csrf", Value: isoCSRF})
+					req.AddCookie(e.bCookie)
+					rec := httptest.NewRecorder()
+					e.mux.ServeHTTP(rec, req)
+					return rec
+				}
+			}
+			e.sameAsMissing("clear last printed of A's item", clear("", false), id(e.aItem), id(missingID))
+			e.sameAsMissing("clear last printed of A's item, next", clear("/admin/print?unprinted=1", false), id(e.aItem), id(missingID))
+			e.sameAsMissing("clear last printed of A's item as JSON", clear("", true), id(e.aItem), id(missingID))
+			// B's own clear works, counts only B's item, and goes where next says.
+			mark()
+			rec := e.postForm(e.bCookie, "/admin/items/label-printed/clear", url.Values{"id": {id(e.aItem), id(e.bItem)}, "next": {"/admin/print?unprinted=1"}})
+			if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/admin/print?unprinted=1" || flashOf(rec) == "" {
+				e.t.Errorf("B's clear: %d to %q, flash %q", rec.Code, rec.Header().Get("Location"), flashOf(rec))
+			}
+			if !strings.Contains(flashOf(rec), "label_printed_cleared_one") {
+				e.t.Errorf("B's clear of one own item among A's: flash %q, want one cleared", flashOf(rec))
+			}
+			if item, _ := e.s.db.GetItem(e.b.ID, e.bItem); item == nil || item.LabelPrintedAt.Valid {
+				e.t.Errorf("B's clear did not clear B's item")
+			}
+			e.checkAUnchanged("B's own clear")
+		},
+
 		"GET /admin/locations": func(e *isoEnv) {
 			e.listShowsNothingOfA("locations", e.get(e.bCookie, "/admin/locations?show_removed=1"), http.StatusOK, "Bolt cellar")
 			e.sameAsMissing("locations ?edit=", e.byID(http.MethodGet, "/admin/locations?edit={id}", nil), id(e.aGarage), id(missingID))
