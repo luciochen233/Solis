@@ -783,6 +783,18 @@
     <div class="detail-grid" {{if not .IsAuthenticated}}style="grid-template-columns: 1fr;"{{end}}>
         <!-- Detail Main Section -->
         <div class="detail-main">
+            {{if and .LabelPrinting (ne .Item.LifecycleState "removed")}}
+            <!-- The item's label, drawn by the label service as it prints (one 50 x 15 mm sticker);
+                 labels.js hides the card when the service cannot draw it. -->
+            <div class="card label-card" data-label-card>
+                <h4 style="font-weight: 700; color: var(--color-text-muted); font-size: 1.05rem;">{{T "items.detail.label"}}</h4>
+                <div class="label-card-paper">
+                    <img class="label-card-image" src="/admin/labels/sticker/{{.Item.ID}}" alt="{{T "items.detail.label_alt"}}" data-label-sticker>
+                </div>
+                <span class="label-card-meta">{{T "items.detail.label_meta"}}</span>
+            </div>
+            {{end}}
+
             <!-- Basic info card -->
             <div class="card">
                 <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem;">

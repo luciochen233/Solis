@@ -1,12 +1,19 @@
 package server
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/png"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -476,4 +483,90 @@ func (o *labelJobOwners) owns(uid int64, target, jobID string) bool {
 	defer o.mu.Unlock()
 	owner, ok := o.owner[target+"/"+jobID]
 	return ok && owner == uid
+}
+
+// handleLabelSticker answers one item's label as a PNG, drawn by the label
+// service exactly as it would print (the same entry newLabelOrder sends, so
+// the same name, QR link, birthday and note), for the item's page. It shows
+// one sticker of a 50 x 15 mm paper: the band of the page that is the first
+// sticker, centred on the sticker's full 50 mm width (the head prints 48 mm).
+// The default style is used, or, when that one spans the whole strip, the
+// first style with one item per sticker. Anything else is 404, and so is an
+// item that is not the signed-in user's, before the service is asked.
+func (s *Server) handleLabelSticker(w http.ResponseWriter, r *http.Request) {
+	itemID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	item, err := s.db.GetItem(uid(r), itemID)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	target, err := s.labelTargetFor("")
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	described, err := target.client.Describe(r.Context())
+	if err != nil {
+		http.Error(w, "the label service did not answer", http.StatusBadGateway)
+		return
+	}
+	paper := described.Printer.Paper
+	if paper == nil || paper.LabelMm != [2]float64{50, 15} || paper.LabelsPerPage < 1 {
+		http.NotFound(w, r)
+		return
+	}
+	style, found := "", false
+	for _, st := range described.Styles {
+		if st.Default && st.EntriesPerPage == paper.LabelsPerPage {
+			found = true
+			break
+		}
+	}
+	for _, st := range described.Styles {
+		if !found && st.EntriesPerPage == paper.LabelsPerPage {
+			style, found = st.ID, true
+		}
+	}
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+	order, err := s.newLabelOrder(r.Context(), target, []labelItem{{Item: item}}, style, 1)
+	if err != nil {
+		http.Error(w, "the label could not be made", http.StatusBadGateway)
+		return
+	}
+	rendering, err := target.client.Preview(r.Context(), order.Request)
+	if err != nil || len(rendering.Pages) == 0 || rendering.Pages[0].Mm[0] <= 0 {
+		http.Error(w, "the label service did not draw the label", http.StatusBadGateway)
+		return
+	}
+	page := rendering.Pages[0]
+	raw, err := base64.StdEncoding.DecodeString(page.PNG)
+	if err != nil {
+		http.Error(w, "the label service sent a broken picture", http.StatusBadGateway)
+		return
+	}
+	drawn, err := png.Decode(bytes.NewReader(raw))
+	if err != nil {
+		http.Error(w, "the label service sent a broken picture", http.StatusBadGateway)
+		return
+	}
+	b := drawn.Bounds()
+	tall := b.Dy() / paper.LabelsPerPage
+	wide := int(paper.LabelMm[0]*float64(b.Dx())/page.Mm[0] + 0.5)
+	if wide < b.Dx() {
+		wide = b.Dx()
+	}
+	sticker := image.NewGray(image.Rect(0, 0, wide, tall))
+	draw.Draw(sticker, sticker.Bounds(), &image.Uniform{C: color.White}, image.Point{}, draw.Src)
+	left := (wide - b.Dx()) / 2
+	draw.Draw(sticker, image.Rect(left, 0, left+b.Dx(), tall), drawn, b.Min, draw.Src)
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "private, no-store")
+	_ = png.Encode(w, sticker)
 }

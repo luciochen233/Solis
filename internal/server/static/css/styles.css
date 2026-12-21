@@ -2400,3 +2400,28 @@ body.drag-no-select * {
 .birthday-field .form-control {
     max-width: 16rem;
 }
+
+/* The item's label on its page: one white 50 x 15 mm sticker on the grey
+   backing, like the print dialog, in both themes. */
+.label-card { display: flex; flex-direction: column; gap: 0.75rem; }
+.label-card[hidden] { display: none; }
+.label-card-paper {
+    max-width: 40rem;
+    padding: 1rem;
+    background: #c9c7c1;
+    border-radius: var(--radius-sm);
+}
+.label-card-image {
+    display: block;
+    width: 100%;
+    aspect-ratio: 50 / 15;
+    background: #fff;
+    border-radius: 3px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+    image-rendering: pixelated;
+}
+.label-card-meta {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    color: var(--color-text-muted);
+}
