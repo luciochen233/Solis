@@ -1,177 +1,109 @@
 {{define "title"}}{{T "app.title.tags"}}{{end}}
 
-{{define "content"}}
-<div class="page-header">
-    <div class="page-title">
-        <h1>{{T "tags.title"}}</h1>
-        <p>{{T "tags.subtitle"}}</p>
-    </div>
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/tags.css"}}">{{end}}
+
+{{define "scripts"}}<script src="{{asset "js/tags.js"}}" defer></script>{{end}}
+
+{{define "content"}}{{$v := .View}}
+<div class="page-head">
+  <div>
+    <h1>{{T "tags.title"}}</h1>
+    <p>{{T "tags.subtitle"}}</p>
+  </div>
 </div>
-<form action="/admin/tags" method="GET" class="filter-bar" style="margin-bottom: 1.5rem; justify-content: flex-end;">
-    {{if .EditingTag}}
-        <input type="hidden" name="edit" value="{{.EditingTag.ID}}">
-    {{end}}
-    <label style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.9rem; font-weight: 500; cursor: pointer; white-space: nowrap;">
-        <input type="checkbox" name="show_removed" value="1" {{if .ShowRemoved}}checked{{end}} onchange="this.form.submit()">
-        {{T "tags.show_removed"}}
-    </label>
-</form>
 
-<div class="detail-grid">
-    <!-- Left Column: Tags List -->
-    <div class="detail-main">
-        <div class="card" style="padding: 0;">
-            <div class="data-table-wrapper">
-                <table class="data-table data-table--responsive">
-                    <thead>
-                        <tr>
-                            <th style="width: 150px;">{{T "tags.col.tag"}}</th>
-                            <th>{{T "tags.col.color"}}</th>
-                            <th>{{T "common.description"}}</th>
-                            <th style="width: 120px; text-align: right;">{{T "common.actions"}}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {{if .Tags}}
-                            {{range .Tags}}
-                                <tr class="{{if eq .LifecycleState "removed"}}lifecycle-removed{{else if eq .LifecycleState "archived"}}lifecycle-archived{{end}}">
-                                    <td data-label="{{T "tags.col.tag"}}">
-                                        <span class="tag-pill" style="background-color: {{.Color}}; color: {{inkFor .Color}}; padding: 0.35rem 0.75rem; font-size: 0.85rem;">
-                                            {{.Name}}
-                                        </span>
-                                        {{if eq .LifecycleState "archived"}}
-                                            <span class="status-pill archived" style="margin-left: 0.5rem; font-size: 0.7rem; padding: 0.1rem 0.4rem;">{{T "common.archived"}}</span>
-                                        {{end}}
-                                    </td>
-                                    <td data-label="{{T "tags.col.color"}}">
-                                        <code style="font-family: var(--font-mono); font-size: 0.9rem; background-color: var(--color-bg-base); padding: 0.15rem 0.35rem; border-radius: var(--radius-sm); border: 1px solid var(--color-border);">
-                                            {{.Color}}
-                                        </code>
-                                    </td>
-                                    <td data-label="{{T "common.description"}}" style="color: var(--color-text-muted); font-size: 0.9rem;">{{.Description}}</td>
-                                    <td data-label="{{T "common.actions"}}" class="actions-cell" style="text-align: right;">
-                                        <div style="display: inline-flex; gap: 0.5rem; align-items: center;">
-                                            {{if eq .Name "Default Room"}}
-                                                <span style="color: var(--color-text-muted); font-size: 0.8rem; padding: 0.35rem 0.65rem;">{{T "common.locked"}}</span>
-                                            {{else if eq .LifecycleState "removed"}}
-                                                <!-- Soft removed actions -->
-                                                <form action="/admin/tags/restore/{{.ID}}" method="POST" style="margin: 0;">
-                                                    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                                                    <button type="submit" class="btn btn-secondary" style="padding: 0.35rem 0.65rem; font-size: 0.8rem; border-color: var(--color-success); color: var(--color-success);">
-                                                        {{T "common.restore"}}
-                                                    </button>
-                                                </form>
-                                                <form action="/admin/tags/permanent-delete/{{.ID}}" method="POST" onsubmit="return confirm('{{T "tags.confirm_delete"}}')" style="margin: 0;">
-                                                    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                                                    <button type="submit" class="btn btn-danger" style="padding: 0.35rem 0.65rem; font-size: 0.8rem;">
-                                                        {{T "common.delete_forever"}}
-                                                    </button>
-                                                </form>
-                                            {{else}}
-                                                <!-- Active / Archived actions -->
-                                                {{if ne .LifecycleState "archived"}}
-                                                    <a href="/admin/tags?edit={{.ID}}&show_removed={{if $.ShowRemoved}}1{{else}}0{{end}}" class="btn btn-secondary" style="padding: 0.35rem 0.65rem; font-size: 0.8rem;">
-                                                        {{T "common.edit"}}
-                                                    </a>
-                                                {{end}}
-
-                                                <div class="actions-dropdown">
-                                                    <button class="btn btn-danger" onclick="toggleActionsDropdown(this, event)" style="padding: 0.35rem 0.65rem; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 0.25rem;">
-                                                        {{T "common.delete"}} <span style="font-size: 0.65rem;">▼</span>
-                                                    </button>
-                                                    <div class="actions-dropdown-menu">
-                                                        <form action="/admin/tags/remove/{{.ID}}" method="POST" style="margin: 0;">
-                                                            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                                                            <button type="submit" class="actions-dropdown-item text-danger">
-                                                                {{T "common.remove"}}
-                                                            </button>
-                                                        </form>
-                                                        {{if ne .LifecycleState "archived"}}
-                                                            <form action="/admin/tags/archive/{{.ID}}" method="POST" style="margin: 0;">
-                                                                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                                                                <button type="submit" class="actions-dropdown-item text-warning">
-                                                                    {{T "common.archive"}}
-                                                                </button>
-                                                            </form>
-                                                        {{end}}
-                                                    </div>
-                                                </div>
-                                            {{end}}
-                                        </div>
-                                    </td>
-                                </tr>
-                            {{end}}
-                        {{else}}
-                            <tr>
-                                <td colspan="4" style="text-align: center; color: var(--color-text-muted); padding: 3rem 1rem;">
-                                    {{T "tags.empty"}}
-                                </td>
-                            </tr>
-                        {{end}}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-
-    <!-- Right Column: Add/Edit Form -->
-    <div class="detail-sidebar">
-        <div class="card">
-            {{if .EditingTag}}
-                <h3 style="font-weight: 700; margin-bottom: 1.25rem;">{{T "tags.edit_tag"}}</h3>
-                <form action="/admin/tags/edit/{{.EditingTag.ID}}" method="POST">
-                    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-
-                    <div class="form-group">
-                        <label for="name" class="form-label">{{T "tags.tag_name"}}</label>
-                        <input type="text" id="name" name="name" class="form-control" value="{{.EditingTag.Name}}" {{if eq .EditingTag.Name "Default Room"}}readonly style="background-color: var(--color-bg-base); cursor: not-allowed;"{{end}} required>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="color" class="form-label">{{T "tags.tag_color"}}</label>
-                        {{$cur := .EditingTag.Color}}
-                        <select id="color" name="color" class="form-control" required>
-                            {{if not (isTagColor $cur)}}<option value="{{$cur}}" selected>{{T "tags.color_current"}} · {{$cur}}</option>{{end}}
-                            {{range tagColors}}<option value="{{.Hex}}"{{if sameColor .Hex $cur}} selected{{end}}>{{.Name}} · {{.Hex}}</option>{{end}}
-                        </select>
-                    </div>
-
-                    <div class="form-group" style="margin-bottom: 1.75rem;">
-                        <label for="description" class="form-label">{{T "common.description"}}</label>
-                        <textarea id="description" name="description" class="form-control" rows="3" placeholder="e.g. Kitchen appliances and tools">{{.EditingTag.Description}}</textarea>
-                    </div>
-
-                    <div style="display: flex; gap: 0.5rem;">
-                        <button type="submit" class="btn btn-primary" style="flex-grow: 1;">{{T "common.save"}}</button>
-                        <a href="/admin/tags" class="btn btn-secondary">{{T "common.cancel"}}</a>
-                    </div>
-                </form>
-            {{else}}
-                <h3 style="font-weight: 700; margin-bottom: 1.25rem;">{{T "tags.create_tag"}}</h3>
-                <form action="/admin/tags/new" method="POST">
-                    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-
-                    <div class="form-group">
-                        <label for="name" class="form-label">{{T "tags.tag_name"}}</label>
-                        <input type="text" id="name" name="name" class="form-control" placeholder="e.g. Tools, Kitchen" required>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="color" class="form-label">{{T "tags.tag_color"}}</label>
-                        <select id="color" name="color" class="form-control" required>
-                            {{range tagColors}}<option value="{{.Hex}}">{{.Name}} · {{.Hex}}</option>{{end}}
-                        </select>
-                    </div>
-
-                    <div class="form-group" style="margin-bottom: 1.75rem;">
-                        <label for="description" class="form-label">{{T "common.description"}}</label>
-                        <textarea id="description" name="description" class="form-control" rows="3" placeholder="e.g. All electronic appliances"></textarea>
-                    </div>
-
-                    <button type="submit" class="btn btn-primary" style="width: 100%;">{{T "tags.add_tag"}}</button>
-                </form>
-            {{end}}
-        </div>
-    </div>
+<div class="spread tag-filter">
+  <form method="get" action="/admin/tags">
+    <label class="check"><input type="checkbox" name="show_removed" value="1" data-autosubmit{{if .ShowRemoved}} checked{{end}}>{{template "check-box"}}{{T "tags.show_removed"}}</label>
+    <noscript><button class="btn ghost compact" type="submit">{{T "common.filter"}}</button></noscript>
+  </form>
+  <p class="data">{{Tn "tags.n_tags" (len $v.Rows)}}</p>
 </div>
+
+<div class="card tag-card">
+  <form class="tag-create" method="post" action="/admin/tags/new">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <span class="lbl" id="tag-new-label">{{T "tags.new"}}</span>
+    <input class="ctl" name="name" required maxlength="80" autocomplete="off" placeholder="{{T "tags.name_placeholder"}}" aria-label="{{T "tags.name"}}" aria-describedby="tag-new-label">
+    <input class="ctl" name="description" maxlength="200" autocomplete="off" placeholder="{{T "tags.description_placeholder"}}" aria-label="{{T "common.description"}}">
+    <button class="btn primary" type="submit">{{template "icon-plus"}}{{T "tags.add"}}</button>
+  </form>
+
+  {{if $v.Rows}}
+  <div class="tw">
+    <div class="card tcard">
+      <table class="tag-table">
+        <thead><tr>
+          <th>{{T "tags.col_tag"}}</th>
+          <th>{{T "common.description"}}</th>
+          <th class="num">{{T "tags.col_items"}}</th>
+          <th class="actions"><span class="visually-hidden">{{T "common.actions"}}</span></th>
+        </tr></thead>
+        <tbody>
+          {{range $v.Rows}}{{$removed := eq .LifecycleState "removed"}}
+          <tr class="{{if $removed}}is-removed{{else if eq .LifecycleState "archived"}}is-archived{{end}}">
+            <td class="name" data-label="{{T "tags.col_tag"}}"><span class="row">{{template "tag-swatch" .Tag}}{{if .IsDefault}}<span class="tag">{{T "locations.default"}}</span>{{end}}{{template "lifecycle" .LifecycleState}}</span></td>
+            <td class="dim" data-label="{{T "common.description"}}">{{.Description}}</td>
+            <td class="num" data-label="{{T "tags.col_items"}}">{{if $removed}}{{.Count}}{{else}}<a href="/admin/items?tag={{.ID}}" aria-label="{{Tn "tags.items_with" .Count .Name}}">{{.Count}}</a>{{end}}</td>
+            <td class="actions" data-label="{{T "common.actions"}}">
+              <div class="menu">
+                <button class="btn ghost icon-only compact" type="button" data-menu aria-haspopup="menu" aria-expanded="false" aria-label="{{TF "tags.actions_for" .Name}}">{{template "icon-ellipsis"}}</button>
+                <ul class="menu-list" role="menu" hidden>
+                  {{if $removed}}
+                  <li role="none"><form method="post" action="/admin/tags/restore/{{.ID}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="next" value="/admin/tags?show_removed=1"><button class="menu-item" type="submit" role="menuitem">{{template "icon-archive-restore"}}{{T "common.restore"}}</button></form></li>
+                  <li class="menu-sep" role="separator"></li>
+                  <li role="none"><form method="post" action="/admin/tags/permanent-delete/{{.ID}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="next" value="/admin/tags?show_removed=1"><button class="menu-item danger" type="submit" role="menuitem" data-confirm="{{T "tags.confirm_delete"}}">{{template "icon-trash-2"}}<span class="txt">{{T "common.delete_forever"}}</span></button></form></li>
+                  {{else}}
+                  <li role="none"><a class="menu-item" role="menuitem" href="/admin/items?tag={{.ID}}">{{template "icon-package"}}{{T "tags.show_items"}}</a></li>
+                  <li role="none"><button class="menu-item" type="button" role="menuitem" data-tag-edit data-id="{{.ID}}" data-name="{{.Name}}" data-description="{{.Description}}" data-tag-color="{{.Color}}"{{if .IsDefault}} data-default{{end}}>{{template "icon-pencil"}}{{T "tags.edit"}}</button></li>
+                  {{if not .IsDefault}}
+                  <li class="menu-sep" role="separator"></li>
+                  {{if eq .LifecycleState "archived"}}
+                  <li role="none"><form method="post" action="/admin/tags/restore/{{.ID}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="next" value="{{if $.ShowRemoved}}/admin/tags?show_removed=1{{else}}/admin/tags{{end}}"><button class="menu-item" type="submit" role="menuitem">{{template "icon-archive-restore"}}{{T "common.restore"}}</button></form></li>
+                  {{else}}
+                  <li role="none"><form method="post" action="/admin/tags/archive/{{.ID}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="next" value="{{if $.ShowRemoved}}/admin/tags?show_removed=1{{else}}/admin/tags{{end}}"><button class="menu-item" type="submit" role="menuitem">{{template "icon-archive"}}{{T "common.archive"}}</button></form></li>
+                  {{end}}
+                  <li role="none"><form method="post" action="/admin/tags/remove/{{.ID}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="next" value="{{if $.ShowRemoved}}/admin/tags?show_removed=1{{else}}/admin/tags{{end}}"><button class="menu-item" type="submit" role="menuitem">{{template "icon-trash-2"}}{{T "common.remove"}}</button></form></li>
+                  {{end}}
+                  {{end}}
+                </ul>
+              </div>
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {{else}}
+  <div class="empty tag-empty"><p>{{T "tags.empty"}}</p></div>
+  {{end}}
+</div>
+
+<dialog class="dialog" id="tag-dialog" aria-labelledby="tag-dialog-title"{{with $v.Editing}} data-open-on-load="{{.ID}}"{{end}}>
+  <form method="post" action="/admin/tags/edit/0" data-tag-form>
+    <div class="dialog-head"><h2 id="tag-dialog-title">{{T "tags.dialog_edit"}}</h2><button class="x" type="button" data-dialog-close aria-label="{{T "common.close"}}">{{template "icon-close"}}</button></div>
+    <div class="dialog-body">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <input type="hidden" name="next" value="{{if .ShowRemoved}}/admin/tags?show_removed=1{{else}}/admin/tags{{end}}">
+      <div class="field">
+        <label for="tag-name">{{T "tags.name"}}</label>
+        <input class="ctl" id="tag-name" name="name" required maxlength="80" autocomplete="off">
+        <p class="help" data-name-lock hidden>{{T "tags.default_name_lock"}}</p>
+      </div>
+      <div class="field">
+        <label for="tag-desc">{{T "common.description"}}</label>
+        <textarea class="ctl" id="tag-desc" name="description" rows="3"></textarea>
+      </div>
+      <div class="field">
+        <label for="tag-color">{{T "tags.color"}}</label>
+        <div class="color-pick"><span class="sw" data-color-preview aria-hidden="true"></span><div class="sel"><select class="ctl" id="tag-color" name="color" data-other-label="{{T "tags.color_current"}}">
+          {{range $v.Colors}}<option value="{{.Hex}}">{{.Name}} · {{.Hex}}</option>{{end}}
+        </select>{{template "sel-chevron"}}</div></div>
+        <p class="help">{{T "tags.color_help"}}</p>
+      </div>
+    </div>
+    <div class="dialog-foot"><button class="btn ghost" type="button" data-dialog-close>{{T "common.cancel"}}</button><button class="btn primary" type="submit">{{T "common.save"}}</button></div>
+  </form>
+</dialog>
 {{end}}

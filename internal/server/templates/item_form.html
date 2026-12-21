@@ -1,0 +1,201 @@
+{{define "title"}}{{if .View.IsNew}}{{T "assets.form.new_title"}}{{else}}{{TF "assets.form.edit_title" .View.Item.Name}}{{end}} · {{T "app.title"}}{{end}}
+
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/item-form.css"}}">
+<script type="application/json" data-i18n>{{TMap "assets.formjs."}}</script>{{end}}
+
+{{define "scripts"}}<script src="{{asset "js/item-form.js"}}" defer></script>{{end}}
+
+{{define "content"}}{{$v := .View}}{{$it := $v.Item}}
+<div class="page-head form-head">
+  <div>
+    <nav class="crumb" aria-label="{{T "assets.form.breadcrumb"}}"><a href="/admin/items">{{T "nav.assets"}}</a> / {{if $v.IsNew}}{{T "assets.form.crumb_new"}}{{else}}<a href="{{$v.ItemURL}}">{{$it.Name}}</a>{{end}}</nav>
+    <h1>{{if $v.IsNew}}{{T "assets.form.new_title"}}{{else}}{{TF "assets.form.edit_title" $it.Name}}{{end}}</h1>
+  </div>
+  <div class="actions">
+    <a class="btn ghost" href="{{$v.CancelURL}}">{{T "common.cancel"}}</a>
+    <button class="btn primary" type="submit" form="item-form" data-save>{{if $v.IsNew}}{{T "assets.form.submit_new"}}{{else}}{{T "common.save"}}{{end}}</button>
+  </div>
+</div>
+
+{{if $v.IsNew}}
+<section class="card picker" data-catalog-picker hidden aria-labelledby="picker-title">
+  <script type="application/json" id="catalog-data">{{$v.CatalogJSON}}</script>
+  <div class="picker-head">
+    <div>
+      <h2 class="lbl" id="picker-title">{{T "assets.picker.title"}}</h2>
+      <p class="help">{{T "assets.picker.help"}}</p>
+    </div>
+    <button class="link-button" type="button" data-picker-reset hidden>{{T "assets.picker.reset"}}</button>
+  </div>
+  <div class="field picker-search">
+    <label class="visually-hidden" for="picker-q">{{T "assets.picker.search"}}</label>
+    <div class="affix"><span class="pre">{{template "icon-search"}}</span><input class="ctl" id="picker-q" type="search" placeholder="{{T "assets.picker.search"}}" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="picker-results" aria-autocomplete="list"></div>
+    <ul class="menu-list picker-results" id="picker-results" role="listbox" aria-label="{{T "assets.picker.results"}}" hidden></ul>
+  </div>
+  <div class="picker-rows">
+    <div class="picker-row" data-picker-row="cat"><span class="lbl">{{T "assets.picker.category"}}</span><div class="chips" role="group" aria-label="{{T "assets.picker.category"}}" data-chips="cat"></div></div>
+    <div class="picker-row" data-picker-row="item" hidden><span class="lbl">{{T "assets.picker.item"}}</span><div class="chips" role="group" aria-label="{{T "assets.picker.item"}}" data-chips="item"></div></div>
+    <div class="picker-row" data-picker-row="brand" hidden><span class="lbl">{{T "assets.picker.brand"}}</span><div class="chips" role="group" aria-label="{{T "assets.picker.brand"}}" data-chips="brand"></div></div>
+  </div>
+  <div class="picker-foot" data-picker-foot hidden>
+    <p class="picker-pick"><span class="lbl">{{T "assets.picker.chosen"}}</span> <span data-picker-summary></span></p>
+    <div class="row">
+      <button class="btn secondary compact" type="button" data-use-name hidden>{{T "assets.picker.use_name"}}</button>
+      <button class="btn secondary compact" type="submit" form="quick-add-form" data-quick-add>{{T "assets.picker.quick_add"}}</button>
+    </div>
+    <p class="help">{{T "assets.picker.quick_add_help"}}</p>
+  </div>
+</section>
+{{end}}
+
+<form id="item-form" class="item-form" method="POST" action="{{$v.Action}}" enctype="multipart/form-data" data-item-form novalidate>
+  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+  {{if $v.IsNew}}<input type="hidden" name="catalog_category" value="" data-catalog-category>{{end}}
+
+  <div class="form-main">
+    <section class="card" aria-labelledby="sec-item">
+      <h2 class="lbl sec-title" id="sec-item">{{T "assets.form.section_item"}}</h2>
+      <div class="fields">
+        <div class="field{{if $v.Err "name"}} error{{end}}">
+          <label for="name">{{T "assets.form.name"}}</label>
+          <input class="ctl" id="name" name="name" type="text" value="{{$it.Name}}" required maxlength="200" autocomplete="off"{{if $v.IsNew}} autofocus{{end}}{{if $v.Err "name"}} aria-invalid="true" aria-describedby="name-err"{{end}}>
+          {{with $v.Err "name"}}<p class="help err" id="name-err">{{T .}}</p>{{end}}
+        </div>
+        <div class="two">
+          <div class="field{{if $v.Err "status"}} error{{end}}">
+            <label for="status">{{T "assets.form.status"}}</label>
+            <div class="sel"><select class="ctl" id="status" name="status">{{range statuses}}<option value="{{.}}"{{if eq . $it.Status}} selected{{end}}>{{T (statusKey .)}}</option>{{end}}</select>{{template "sel-chevron"}}</div>
+            {{with $v.Err "status"}}<p class="help err">{{T .}}</p>{{end}}
+          </div>
+          <div class="field{{if $v.Err "quantity"}} error{{end}}">
+            <label for="quantity">{{T "assets.form.quantity"}}</label>
+            <input class="ctl mono" id="quantity" name="quantity" type="number" inputmode="numeric" min="1" step="1" required value="{{$it.Quantity}}"{{if $v.Err "quantity"}} aria-invalid="true" aria-describedby="quantity-err"{{end}}>
+            {{with $v.Err "quantity"}}<p class="help err" id="quantity-err">{{T .}}</p>{{end}}
+          </div>
+        </div>
+        <div class="field">
+          <label for="location_id">{{T "assets.form.location"}}</label>
+          <div class="sel"><select class="ctl" id="location_id" name="location_id" required>{{range $v.Locations}}<option value="{{.ID}}"{{if $it.LocationID.Valid}}{{if eq .ID $it.LocationID.Int64}} selected{{end}}{{end}}>{{.Path}}{{if .Archived}} · {{T "lifecycle.archived"}}{{else if .Removed}} · {{T "lifecycle.removed"}}{{end}}</option>{{end}}</select>{{template "sel-chevron"}}</div>
+          {{if not $v.IsNew}}<p class="help">{{T "assets.form.location_help"}}</p>{{end}}
+        </div>
+        <fieldset class="field tag-field">
+          <legend class="flabel">{{T "assets.form.tags"}}</legend>
+          {{if $v.Tags}}
+          <div class="tag-checks">
+            {{range $v.Tags}}<label class="check"><input type="checkbox" name="tag_ids" value="{{.ID}}"{{if index $v.Checked .ID}} checked{{end}}>{{template "check-box"}}<span>{{.Name}}</span></label>{{end}}
+          </div>
+          {{else}}
+          <p class="help">{{T "assets.form.no_tags"}} <a href="/admin/tags">{{T "assets.form.tags_page"}}</a></p>
+          {{end}}
+        </fieldset>
+        <div class="field">
+          <label for="description">{{T "assets.form.description"}}</label>
+          <textarea class="ctl" id="description" name="description" rows="3">{{$it.Description}}</textarea>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="sec-public">
+      <h2 class="lbl sec-title" id="sec-public">{{T "assets.form.section_public"}}</h2>
+      <p class="help sec-help">{{T "assets.form.section_public_help"}}</p>
+      <div class="two public-two">
+        <div class="field" id="birthday-field">
+          <div class="label-row"><label for="birthday">{{T "assets.form.birthday"}}</label><button class="link-button" type="button" data-fill-today>{{T "assets.form.today"}}</button></div>
+          <input class="ctl mono" id="birthday" name="birthday" type="date" value="{{if $it.Birthday.Valid}}{{$it.Birthday.String}}{{end}}" aria-describedby="birthday-help">
+          <p class="help" id="birthday-help">{{T "assets.form.birthday_help"}}</p>
+        </div>
+        <div class="field">
+          <div class="label-row"><label for="public_note">{{T "assets.form.public_note"}}</label><output class="counter" id="public-note-count" for="public_note" data-counter-of="public_note">{{len $it.PublicNote}} / 300</output></div>
+          <input class="ctl" id="public_note" name="public_note" type="text" maxlength="300" value="{{$it.PublicNote}}" placeholder="{{T "assets.form.public_note_placeholder"}}" aria-describedby="public-note-help">
+          <p class="help" id="public-note-help">{{T "assets.form.public_note_help"}}</p>
+        </div>
+      </div>
+    </section>
+
+    <details class="more"{{if $v.MoreOpen}} open{{end}}>
+      <summary><span class="more-chev">{{template "icon-chevron-right"}}</span><span>{{T "assets.form.more"}}</span><span class="more-hint">{{T "assets.form.more_hint"}}</span></summary>
+      <div class="more-body">
+        <section class="card" aria-labelledby="sec-ident">
+          <h2 class="lbl sec-title" id="sec-ident">{{T "assets.form.section_ident"}}</h2>
+          <div class="two">
+            <div class="field"><label for="model_number">{{T "assets.form.model_number"}}</label><input class="ctl mono" id="model_number" name="model_number" type="text" value="{{$it.ModelNumber}}" autocapitalize="characters" spellcheck="false" autocomplete="off"></div>
+            <div class="field"><label for="serial_number">{{T "assets.form.serial_number"}}</label><input class="ctl mono" id="serial_number" name="serial_number" type="text" value="{{$it.SerialNumber}}" autocapitalize="characters" spellcheck="false" autocomplete="off"></div>
+          </div>
+        </section>
+        <section class="card" aria-labelledby="sec-purchase">
+          <h2 class="lbl sec-title" id="sec-purchase">{{T "assets.form.section_purchase"}}</h2>
+          <div class="grid-4">
+            <div class="field{{if $v.Err "purchase_price"}} error{{end}}"><label for="purchase_price">{{T "assets.form.purchase_price"}}</label><input class="ctl mono" id="purchase_price" name="purchase_price" type="number" inputmode="decimal" step="0.01" min="0" value="{{$v.Price}}">{{with $v.Err "purchase_price"}}<p class="help err">{{T .}}</p>{{end}}</div>
+            <div class="field"><label for="purchase_date">{{T "assets.form.purchase_date"}}</label><input class="ctl mono" id="purchase_date" name="purchase_date" type="date" value="{{if $it.PurchaseDate.Valid}}{{$it.PurchaseDate.String}}{{end}}"></div>
+            <div class="field{{if $v.Err "warranty_months"}} error{{end}}"><label for="warranty_months">{{T "assets.form.warranty_months"}}</label><input class="ctl mono" id="warranty_months" name="warranty_months" type="number" inputmode="numeric" min="0" step="1" value="{{$v.Warranty}}">{{with $v.Err "warranty_months"}}<p class="help err">{{T .}}</p>{{end}}</div>
+            <div class="field"><label for="supplier">{{T "assets.form.supplier"}}</label><input class="ctl" id="supplier" name="supplier" type="text" value="{{$it.Supplier}}"></div>
+          </div>
+        </section>
+        <section class="card" aria-labelledby="sec-custom">
+          <h2 class="lbl sec-title" id="sec-custom">{{T "assets.form.section_custom"}}</h2>
+          <div class="field">
+            <label class="visually-hidden" for="custom_fields">{{T "assets.form.section_custom"}}</label>
+            <textarea class="ctl mono" id="custom_fields" name="custom_fields" rows="4" spellcheck="false" placeholder="{{T "assets.form.custom_placeholder"}}" aria-describedby="custom-help">{{$v.CustomRaw}}</textarea>
+            <p class="help" id="custom-help">{{T "assets.form.custom_help"}}</p>
+            <p class="help err" id="custom-dropped" data-custom-dropped hidden></p>
+          </div>
+        </section>
+      </div>
+    </details>
+  </div>
+
+  <div class="form-side">
+    <section class="card file-card" aria-labelledby="sec-photo">
+      <h2 class="lbl sec-title" id="sec-photo">{{T "assets.form.photo"}}</h2>
+      <div class="thumb-box" data-photo-box>
+        {{if $it.ImagePath}}<img class="thumb" id="photo-current" src="/uploads/{{$it.ImagePath}}" alt="{{T "assets.form.photo_alt"}}" data-photo-current>{{else}}<p class="thumb-empty" data-photo-current>{{T "assets.form.no_photo"}}</p>{{end}}
+        <img class="thumb" id="photo-preview" alt="{{T "assets.form.photo_new_alt"}}" hidden>
+      </div>
+      <p class="data-line file-info" id="image-info" hidden></p>
+      <p class="help err" id="image-err" hidden></p>
+      <div class="row file-actions">
+        <input class="visually-hidden file-input" id="image" name="image" type="file" accept="image/jpeg,image/png,image/webp" data-file="photo" data-max-mb="{{$v.MaxMB}}" aria-describedby="image-info image-err">
+        <label class="btn secondary compact" for="image">{{template "icon-assets-upload"}}<span data-file-label data-add="{{T "assets.form.photo_add"}}" data-replace="{{T "assets.form.photo_replace"}}">{{if $it.ImagePath}}{{T "assets.form.photo_replace"}}{{else}}{{T "assets.form.photo_add"}}{{end}}</span></label>
+        <button class="link-button" type="button" data-file-undo="image" hidden>{{T "assets.form.file_undo"}}</button>
+      </div>
+      {{if $it.ImagePath}}<label class="check remove-check"><input type="checkbox" name="remove_image" value="1" data-remove-file="image">{{template "check-box"}}{{T "assets.form.photo_remove"}}</label>{{end}}
+    </section>
+
+    <section class="card file-card" aria-labelledby="sec-receipt">
+      <h2 class="lbl sec-title" id="sec-receipt">{{T "assets.form.receipt"}}</h2>
+      {{if $it.ReceiptPath}}
+      <div class="list-row receipt-row"><span class="data-line">{{if $v.ReceiptPDF}}PDF{{else}}{{T "assets.form.receipt_image"}}{{end}}</span><a href="/uploads/{{$it.ReceiptPath}}" target="_blank" rel="noopener">{{T "assets.form.receipt_open"}}</a></div>
+      {{else}}<p class="thumb-empty small" data-receipt-empty>{{T "assets.form.no_receipt"}}</p>{{end}}
+      <p class="data-line file-info" id="receipt-info" hidden></p>
+      <p class="help err" id="receipt-err" hidden></p>
+      <div class="row file-actions">
+        <input class="visually-hidden file-input" id="receipt" name="receipt" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" data-file="receipt" data-max-mb="{{$v.MaxMB}}" aria-describedby="receipt-info receipt-err">
+        <label class="btn secondary compact" for="receipt">{{template "icon-assets-upload"}}<span data-file-label data-replace="{{T "assets.form.receipt_replace"}}">{{if $it.ReceiptPath}}{{T "assets.form.receipt_replace"}}{{else}}{{T "assets.form.receipt_add"}}{{end}}</span></label>
+        <button class="link-button" type="button" data-file-undo="receipt" hidden>{{T "assets.form.file_undo"}}</button>
+      </div>
+      {{if $it.ReceiptPath}}<label class="check remove-check"><input type="checkbox" name="remove_receipt" value="1" data-remove-file="receipt">{{template "check-box"}}{{T "assets.form.receipt_remove"}}</label>{{end}}
+      <p class="help">{{TF "assets.form.file_limit" $v.MaxMB}}</p>
+    </section>
+  </div>
+
+  <div class="savebar form-savebar" id="savebar" hidden>
+    <span class="dot" aria-hidden="true"></span>
+    <p class="msg" data-savebar-msg>{{T "assets.form.unsaved"}}</p>
+    <a class="btn ghost compact" href="{{$v.CancelURL}}">{{T "common.cancel"}}</a>
+    <button class="btn primary compact" type="submit" data-save>{{if $v.IsNew}}{{T "assets.form.submit_new"}}{{else}}{{T "common.save"}}{{end}}</button>
+  </div>
+</form>
+
+{{if $v.IsNew}}
+<form id="quick-add-form" method="POST" action="/admin/items/new" enctype="multipart/form-data" data-quick-add-form hidden>
+  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+  <input type="hidden" name="wizard_flow" value="true">
+  <input type="hidden" name="category" value="">
+  <input type="hidden" name="item" value="">
+  <input type="hidden" name="brand" value="">
+  <input type="hidden" name="location_id" value="">
+</form>
+{{end}}
+{{end}}
+
+{{define "icon-assets-upload"}}<svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>{{end}}

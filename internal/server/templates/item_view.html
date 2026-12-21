@@ -1,0 +1,283 @@
+{{/* The item page as its owner sees it (/<location-slug>/<item-slug>). Spec: item.md.
+     Data: .Item (db.Item) and .View (*itemView, item_view.go). Behaviour: item.js
+     (move, status, lifecycle, copy, photo) and labelface.js (the screen label). */}}
+{{define "title"}}{{.Item.Name}} · Solis{{end}}
+
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/item.css"}}">
+<script type="application/json" data-i18n>{{TMap "item.js."}}</script>{{end}}
+
+{{define "scripts"}}<script src="{{asset "js/labelface.js"}}" defer></script>
+<script src="{{asset "js/item.js"}}" defer></script>{{end}}
+
+{{define "content"}}{{$i := .Item}}{{$v := .View}}
+<article class="item-page" data-item="{{$i.ID}}" data-item-url="{{$v.URL}}" data-item-name="{{$i.Name}}" data-location="{{$v.LocationID}}">
+
+<header class="page-head item-head">
+  <div class="item-title">
+    <nav class="crumb item-crumb" aria-label="{{T "item.location_path"}}">
+      {{- range $n, $c := $v.Path}}{{if $n}}<span class="sep" aria-hidden="true">/</span>{{end}}<a href="{{$c.Href}}">{{$c.Name}}</a>{{if $c.Cell}}<span class="cell"> · {{$c.Cell}}</span>{{end}}{{else}}<span>{{T "common.unassigned"}}</span>{{end -}}
+    </nav>
+    <h1>{{$i.Name}}</h1>
+    <p class="item-data">
+      {{- template "lifecycle" $i.LifecycleState}}{{template "status" $i.Status -}}
+      <span class="lucio-data">
+        {{- if $i.Birthday.Valid}}<span>{{T "item.birthday"}} <time datetime="{{$i.Birthday.String}}">{{$i.Birthday.String}}</time></span>
+        {{- else}}<span>{{T "item.birthday"}} —{{if not $v.Removed}} <a class="link-button" href="/admin/items/edit/{{$i.ID}}#birthday"{{if $v.BirthdayHint}} title="{{TF "item.birthday_hint" $v.BirthdayHint}}"{{end}}>{{T "item.log_birthday"}}</a>{{end}}</span>{{end -}}
+        <span class="sep" aria-hidden="true">·</span><span>{{T "item.ref"}} {{$v.Ref}}</span>
+        {{- if $v.ShowQty}}<span class="sep" aria-hidden="true">·</span><span>{{T "item.qty"}} {{$i.Quantity}}</span>{{end -}}
+      </span>
+    </p>
+  </div>
+  <div class="actions item-actions">
+    {{- if not $v.Removed}}
+    <a class="btn primary item-move" href="/admin/items/edit/{{$i.ID}}#location_id" data-item-move="{{$i.ID}}">{{template "icon-folder-input"}}{{T "item.move"}}</a>
+    <form id="status-form" class="item-status-form" method="post" action="/admin/items/status/{{$i.ID}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"></form>
+    <div class="menu item-status-menu">
+      <button class="btn secondary block" type="button" data-menu aria-haspopup="menu" aria-expanded="false"><span class="txt">{{T "item.status"}} <span class="item-status-now">{{T (statusKey $i.Status)}}</span></span>{{template "icon-chevron-down"}}</button>
+      <ul class="menu-list" role="menu" hidden aria-label="{{T "item.status_change"}}">
+        {{- range $v.Statuses}}
+        {{- if eq .Value "Lost"}}<li class="menu-sep" role="separator"></li>{{end}}
+        <li role="none"><button class="menu-item" type="submit" role="menuitem" form="status-form" name="status" value="{{.Value}}" data-item-status="{{.Value}}"{{if .Current}} aria-current="true" disabled{{end}}><span class="dot {{.Class}}" aria-hidden="true"></span><span class="txt">{{T (statusKey .Value)}}</span>{{if .Current}}{{template "icon-check"}}{{end}}</button></li>
+        {{- end}}
+      </ul>
+    </div>
+    {{- end}}
+    <a class="btn secondary item-edit" href="/admin/items/edit/{{$i.ID}}">{{template "icon-pencil"}}{{T "item.edit"}}</a>
+  </div>
+</header>
+
+{{- if $v.Removed}}
+<div class="alert s-warning item-alert" role="status">
+  <span class="ico">{{template "icon-state" "s-warning"}}</span>
+  <div class="item-alert-body">
+    <div><p class="a-title">{{T "item.removed_title"}}</p><p class="a-body">{{T "item.removed_body"}}</p></div>
+    <form method="post" action="/admin/items/restore/{{$i.ID}}" data-item-lifecycle="restored"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="next" value="{{$v.URL}}"><button class="btn secondary compact" type="submit">{{template "icon-archive-restore"}}{{T "common.restore"}}</button></form>
+  </div>
+</div>
+{{- else if $v.Archived}}
+<div class="alert s-neutral item-alert" role="note">
+  <span class="ico">{{template "icon-state" "s-neutral"}}</span>
+  <div class="item-alert-body">
+    <div><p class="a-title">{{T "item.archived_title"}}</p><p class="a-body">{{T "item.archived_body"}}</p></div>
+    <form method="post" action="/admin/items/restore/{{$i.ID}}" data-item-lifecycle="restored"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="next" value="{{$v.URL}}"><button class="btn secondary compact" type="submit">{{template "icon-archive-restore"}}{{T "common.restore"}}</button></form>
+  </div>
+</div>
+{{- end}}
+{{- with $v.FoundAlert}}
+<div class="alert s-warning item-alert" role="status">
+  <span class="ico">{{template "icon-state" "s-warning"}}</span>
+  <div class="item-alert-body">
+    <div><p class="a-title">{{T "item.found_alert"}}</p><p class="a-body lucio-data"><time datetime="{{.ISO}}">{{.When}}</time>{{with .Place}} · {{.}}{{end}}{{if .GPS}} · {{T "item.report_gps"}}{{end}}{{if or .Phone .Email}} · {{T "item.report_contact_given"}}{{end}}</p></div>
+    <a class="btn secondary compact" href="#found-reports">{{T "item.see_report"}}</a>
+  </div>
+</div>
+{{- end}}
+{{- if $v.LostHint}}
+<div class="alert s-info item-alert" role="status">
+  <span class="ico">{{template "icon-state" "s-info"}}</span>
+  <div class="item-alert-body">
+    <div><p class="a-title">{{T "item.lost_title"}}</p><p class="a-body">{{T "item.lost_body"}}</p></div>
+    <a class="btn secondary compact" href="/admin/items/edit/{{$i.ID}}#public_note">{{T "item.add_note"}}</a>
+  </div>
+</div>
+{{- end}}
+
+<div class="item-grid">
+  <div class="item-main">
+    {{- if $i.ImagePath}}
+    <a class="photo item-photo" href="/uploads/{{$i.ImagePath}}" data-lightbox aria-label="{{T "item.photo_open"}}: {{$i.Name}}"><img src="/uploads/{{$i.ImagePath}}" alt="" decoding="async"></a>
+    {{- end}}
+
+    <section class="card item-card item-details" aria-labelledby="details-h">
+      <div class="card-head"><h2 id="details-h">{{T "item.details"}}</h2></div>
+      <dl class="facts">
+        <dt>{{T "item.location"}}</dt>
+        <dd class="item-loc">{{range $n, $c := $v.Path}}{{if $n}}<span class="sep" aria-hidden="true"> / </span>{{end}}<a href="{{$c.Href}}">{{$c.Name}}</a>{{if $c.Cell}} <span class="lucio-data muted">{{$c.Cell}}</span>{{end}}{{else}}<span class="muted">{{T "common.unassigned"}}</span>{{end}}{{if not $v.Removed}} <button class="link-button item-move-inline" type="button" data-item-move="{{$i.ID}}">{{T "item.move_short"}}</button>{{end}}</dd>
+        <dt>{{T "item.status"}}</dt>
+        <dd>{{template "status-word" $i.Status}}</dd>
+        <dt>{{T "item.quantity"}}</dt>
+        <dd class="lucio-data">{{$i.Quantity}}</dd>
+        {{- if $i.ModelNumber}}
+        <dt>{{T "item.model"}}</dt>
+        <dd>{{$i.ModelNumber}}</dd>
+        {{- end}}
+        {{- if $i.SerialNumber}}
+        <dt>{{T "item.serial"}}</dt>
+        <dd class="item-serial"><span class="mono">{{$i.SerialNumber}}</span> <button class="btn ghost compact icon-only" type="button" data-item-copy="{{$i.SerialNumber}}" aria-label="{{T "item.copy_serial"}}" title="{{T "item.copy_serial"}}">{{template "icon-item-copy"}}</button></dd>
+        {{- end}}
+        {{- if $i.Tags}}
+        <dt>{{T "item.tags"}}</dt>
+        <dd class="chips">{{range $i.Tags}}{{template "tag-link" .}}{{end}}</dd>
+        {{- end}}
+        <dt>{{T "item.added"}}</dt>
+        <dd class="lucio-data"><time datetime="{{$v.Created}}">{{$v.Created}}</time>{{if ne $v.Created $v.Updated}}<span class="muted"> · {{T "item.updated"}} </span><time datetime="{{$v.Updated}}">{{$v.Updated}}</time>{{end}}</dd>
+      </dl>
+    </section>
+
+    {{- if $i.Description}}
+    <section class="card item-card item-desc-card" aria-labelledby="desc-h">
+      <div class="card-head"><h2 id="desc-h">{{T "item.description"}}</h2></div>
+      <div class="item-desc">{{$i.Description}}</div>
+    </section>
+    {{- end}}
+
+    {{- if $v.Fields}}
+    <section class="card item-card item-fields" aria-labelledby="fields-h">
+      <div class="card-head"><h2 id="fields-h">{{T "item.more_fields"}}</h2></div>
+      <dl class="facts">
+        {{- range $v.Fields}}
+        <dt title="{{.Key}}">{{.Label}}</dt>
+        <dd{{if .Mono}} class="mono"{{end}}>{{.Value}}</dd>
+        {{- end}}
+      </dl>
+    </section>
+    {{- end}}
+
+    {{- if $v.Reports}}
+    <section class="card item-card item-reports" id="found-reports" aria-labelledby="reports-h">
+      <div class="card-head"><h2 id="reports-h">{{T "item.found_reports"}}</h2><p class="lucio-data muted">{{$v.ReportCount}}</p></div>
+      <ul class="item-report-list">
+        {{- range $v.Reports}}
+        <li class="item-report">
+          <div class="item-report-head">
+            <time class="lucio-data" datetime="{{.ISO}}">{{.When}}</time>
+            {{- if .MapURL}}<a class="link-button" href="{{.MapURL}}" target="_blank" rel="noopener noreferrer">{{if .GPS}}{{T "item.report_map_gps"}}{{else}}{{T "item.report_map"}}{{end}}</a>{{end}}
+          </div>
+          {{- if or .Place .Phone .Email}}
+          <p class="item-report-meta lucio-data">{{with .Place}}<span>{{.}}</span>{{end}}{{with .Phone}}<a href="tel:{{.}}">{{.}}</a>{{end}}{{with .Email}}<a href="mailto:{{.}}">{{.}}</a>{{end}}</p>
+          {{- end}}
+          {{- if .Message}}<p class="item-report-msg">{{.Message}}</p>{{end}}
+        </li>
+        {{- end}}
+      </ul>
+      <div class="card-foot item-card-foot"><a class="link-button" href="/admin/found">{{T "item.all_reports"}}</a></div>
+    </section>
+    {{- end}}
+
+    <details class="group item-lifecycle">
+      <summary>{{if $v.Removed}}{{T "item.lifecycle_removed"}}{{else}}{{T "item.lifecycle"}}{{end}}</summary>
+      <div class="item-lifecycle-body">
+        {{- if $v.Removed}}
+        <p class="help">{{T "item.delete_help"}}</p>
+        <div class="button-row">
+          <form method="post" action="/admin/items/restore/{{$i.ID}}" data-item-lifecycle="restored"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="next" value="{{$v.URL}}"><button class="btn secondary" type="submit">{{template "icon-archive-restore"}}{{T "common.restore"}}</button></form>
+          <form method="post" action="/admin/items/permanent-delete/{{$i.ID}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="btn danger" type="submit" data-confirm="{{T "item.delete_confirm"}}">{{template "icon-trash-2"}}<span class="txt">{{T "common.delete_forever"}}</span></button></form>
+        </div>
+        {{- else}}
+        <p class="help">{{if $v.Archived}}{{T "item.remove_help"}}{{else}}{{T "item.archive_help"}}{{end}}</p>
+        <div class="button-row">
+          {{- if $v.Archived}}
+          <form method="post" action="/admin/items/restore/{{$i.ID}}" data-item-lifecycle="restored"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="next" value="{{$v.URL}}"><button class="btn secondary" type="submit">{{template "icon-archive-restore"}}{{T "common.restore"}}</button></form>
+          {{- else}}
+          <form method="post" action="/admin/items/archive/{{$i.ID}}" data-item-lifecycle="archived"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="next" value="{{$v.URL}}"><button class="btn secondary" type="submit">{{template "icon-archive"}}{{T "common.archive"}}</button></form>
+          {{- end}}
+          <form method="post" action="/admin/items/remove/{{$i.ID}}" data-item-lifecycle="removed"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="next" value="{{$v.URL}}"><button class="btn danger" type="submit" data-confirm="{{T "item.remove_confirm"}}">{{template "icon-trash-2"}}<span class="txt">{{T "common.remove"}}</span></button></form>
+        </div>
+        {{- end}}
+      </div>
+    </details>
+  </div>
+
+  <div class="item-side">
+    <section class="card item-card item-label" aria-labelledby="label-h">
+      <div class="card-head"><h2 id="label-h">{{T "item.label"}}</h2><p class="lucio-data muted">{{T "item.label_size"}}</p></div>
+      <figure class="label-stock item-label-stock">
+        <img class="label-face" data-label-face data-pending alt="{{TF "item.label_alt" $i.Name}}"
+             data-name="{{$i.Name}}" data-note="{{$v.LabelNote}}"{{if $i.Birthday.Valid}} data-birthday="{{$i.Birthday.String}}"{{end}}{{with $v.QRPath}} data-qr="{{.}}"{{end}} data-download-name="{{$v.LabelFile}}">
+        <p class="item-label-fallback" data-label-fallback hidden>{{T "item.label_unavailable"}}</p>
+        <figcaption class="visually-hidden">{{$i.Name}}{{with $v.LabelNote}} · {{.}}{{end}}{{if $i.Birthday.Valid}} · {{$i.Birthday.String}}{{end}}{{with $v.ShortURL}} · {{.}}{{end}}</figcaption>
+      </figure>
+      <div class="item-label-actions">
+        {{- if and $.LabelPrinting (not $v.Removed)}}
+        <button class="btn secondary" type="button" data-print-items="{{$i.ID}}">{{template "icon-printer"}}{{T "item.print_label"}}</button>
+        {{- end}}
+        <a class="btn secondary" href="#" download="{{$v.LabelFile}}" data-label-download hidden>{{template "icon-download"}}{{T "item.download_label"}}</a>
+        {{- with $v.QRPath}}<a class="link-button" href="{{.}}" download="{{$v.QRFile}}">{{T "item.qr_only"}}</a>{{end}}
+      </div>
+      {{- if $v.ShortURL}}
+      <div class="item-link">
+        <label class="visually-hidden" for="item-short-url">{{T "item.short_link"}}</label>
+        <div class="copy-box">
+          <input class="ctl mono" id="item-short-url" type="text" readonly value="{{$v.ShortURL}}">
+          <button class="btn secondary" type="button" data-item-copy="{{$v.ShortURL}}">{{template "icon-item-copy"}}<span class="txt">{{T "item.copy"}}</span></button>
+        </div>
+        <p class="lucio-data muted" title="{{T "item.opened_tip"}}">{{Tn "item.opened" $v.Clicks}}</p>
+      </div>
+      {{- else}}
+      <p class="muted">{{T "item.no_short_url"}}</p>
+      {{- end}}
+    </section>
+
+    <section class="card item-card item-finder" aria-labelledby="finder-h">
+      <div class="card-head"><h2 id="finder-h">{{T "item.finder_page"}}</h2></div>
+      {{- if not $v.Public}}
+      <div class="alert s-warning" role="note"><span class="ico">{{template "icon-state" "s-warning"}}</span><div><p class="a-body">{{T "item.items_private"}}</p></div></div>
+      {{- else}}
+      <dl class="facts">
+        <dt>{{T "item.note"}}</dt>
+        <dd>{{if $i.PublicNote}}<blockquote class="item-note">{{$i.PublicNote}}</blockquote>{{else}}<span class="muted">{{T "item.no_public_note"}}</span>{{end}}</dd>
+        <dt>{{T "item.contact"}}</dt>
+        <dd>{{if $v.Contact}}{{$v.Contact}}{{else}}<span class="muted">{{T "item.no_contact"}}</span>{{end}}</dd>
+      </dl>
+      {{- end}}
+      <div class="item-finder-actions">
+        {{- if and $v.Public (not $v.Removed)}}<a class="btn secondary" href="{{$v.URL}}?as=guest">{{template "icon-item-eye"}}{{T "item.view_as_finder"}}</a>{{end}}
+        <a class="link-button" href="/admin/items/edit/{{$i.ID}}#public_note">{{T "item.edit_note"}}</a>
+      </div>
+    </section>
+
+    {{- if $v.Purchase}}
+    <section class="card item-card item-purchase" aria-labelledby="purchase-h">
+      <div class="card-head"><h2 id="purchase-h">{{T "item.purchase"}}</h2></div>
+      <dl class="facts">
+        {{- with $v.Price}}
+        <dt>{{T "item.price"}}</dt>
+        <dd class="lucio-data item-num">{{.}}</dd>
+        {{- end}}
+        {{- if $i.PurchaseDate.Valid}}
+        <dt>{{T "item.purchase_date"}}</dt>
+        <dd class="lucio-data"><time datetime="{{$i.PurchaseDate.String}}">{{$i.PurchaseDate.String}}</time></dd>
+        {{- end}}
+        {{- if $i.Supplier}}
+        <dt>{{T "item.supplier"}}</dt>
+        <dd>{{$i.Supplier}}</dd>
+        {{- end}}
+        {{- with $v.Warranty}}
+        <dt>{{T "item.warranty"}}</dt>
+        <dd class="item-warranty">
+          {{- if eq .State "nodate"}}<span class="lucio-data">{{Tn "item.warranty_months" .Months}}</span><span class="help">{{T "item.warranty_no_date"}}</span>
+          {{- else}}<span class="lucio-data"><span class="nw">{{Tn "item.warranty_months" .Months}}</span> · <span class="nw">{{TF "item.warranty_until" .End}}</span></span>
+          {{- if eq .State "active"}}<span class="word s-success"><span class="dot"></span>{{T "item.warranty_active"}}</span>
+          {{- else if eq .State "soon"}}<span class="word s-warning"><span class="dot"></span>{{T "item.warranty_soon"}} · {{Tn "item.days_left" .DaysLeft}}</span>
+          {{- else}}<span class="word s-neutral"><span class="dot"></span>{{T "item.warranty_ended"}}</span>{{end}}
+          {{- end}}
+        </dd>
+        {{- end}}
+        {{- with $v.Receipt.Path}}
+        <dt>{{T "item.receipt"}}</dt>
+        <dd class="item-receipt">
+          {{- if $v.Receipt.Image}}<a class="photo item-receipt-thumb" href="/uploads/{{.}}" target="_blank" rel="noopener" aria-hidden="true" tabindex="-1"><img src="/uploads/{{.}}" alt="" loading="lazy" decoding="async"></a>{{end -}}
+          <a class="btn secondary compact" href="/uploads/{{.}}" target="_blank" rel="noopener">{{if $v.Receipt.PDF}}{{T "item.open_receipt_pdf"}}{{else}}{{T "item.open_receipt"}}{{end}}{{template "icon-item-external"}}</a>
+        </dd>
+        {{- end}}
+      </dl>
+    </section>
+    {{- end}}
+  </div>
+</div>
+
+{{- if $i.ImagePath}}
+<dialog class="dialog wide item-photo-dialog" id="photo-dialog" aria-labelledby="photo-dialog-h">
+  <div class="dialog-head"><h2 id="photo-dialog-h">{{$i.Name}}</h2><button class="x" type="button" data-dialog-close aria-label="{{T "common.close"}}">{{template "icon-close"}}</button></div>
+  <div class="dialog-body"><img alt="{{$i.Name}}" data-photo-full></div>
+  <div class="dialog-foot"><a class="btn ghost" href="/uploads/{{$i.ImagePath}}" target="_blank" rel="noopener">{{T "item.open_original"}}{{template "icon-item-external"}}</a><button class="btn secondary" type="button" data-dialog-close>{{T "common.close"}}</button></div>
+</dialog>
+{{- end}}
+</article>
+{{if .LabelPrinting}}{{template "label_dialog" .}}{{end}}
+{{end}}
+
+{{/* Lucide icons this page needs that the shared set lacks (copy, external-link, eye). */}}
+{{define "icon-item-copy"}}<svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>{{end}}
+{{define "icon-item-external"}}<svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>{{end}}
+{{define "icon-item-eye"}}<svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>{{end}}

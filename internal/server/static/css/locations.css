@@ -1,0 +1,91 @@
+/* Locations page (/admin/locations): the tree of places, the location dialog.
+   locations-tags.md §3.a. Kit variables only; no colour values. */
+
+.data { margin: 0; font: 400 12px/1.4 var(--lucio-font-mono); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: var(--fg-muted); }
+
+.loc-filter { margin-bottom: var(--lucio-space-4); }
+.loc-filter form { display: flex; align-items: center; gap: var(--lucio-space-3); }
+
+/* ---- status line: what a drag or a move is doing; fixed at the bottom while dragging */
+#loc-status { margin: 0 0 var(--lucio-space-3); }
+#loc-status:empty { display: none; }
+#loc-status.is-live {
+  position: fixed; z-index: 80; left: 50%; bottom: var(--lucio-space-5); transform: translateX(-50%);
+  max-width: calc(100vw - var(--lucio-space-6)); margin: 0; padding: var(--lucio-space-2) var(--lucio-space-4);
+  background: var(--bg-raised); color: var(--fg); border: 1px solid var(--border); border-radius: var(--lucio-radius-md); box-shadow: var(--shadow-pop);
+}
+
+/* ---- the tree */
+.tree-card { padding: 0; overflow: visible; position: relative; }
+.tree-head {
+  display: flex; justify-content: space-between; gap: var(--lucio-space-4);
+  padding: var(--lucio-space-3) calc(var(--lucio-space-3) + 32px + var(--lucio-space-2)) var(--lucio-space-3) calc(var(--lucio-space-2) + 24px + 32px + var(--lucio-space-4));
+  border-bottom: 1px solid var(--border-strong);
+  font: 500 11px/1.4 var(--lucio-font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--fg-muted);
+}
+/* Shown over the column heads while a location is dragged, so no row moves under the pointer. */
+.drop-top {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 2;
+  display: flex; align-items: center; gap: var(--lucio-space-2);
+  padding: var(--lucio-space-3) var(--lucio-space-4); border: 1px dashed var(--border-strong);
+  border-radius: var(--lucio-radius-md) var(--lucio-radius-md) 0 0; background: var(--bg-raised); color: var(--fg-muted);
+  font: 500 11px/1.4 var(--lucio-font-mono); letter-spacing: 0.06em; text-transform: uppercase;
+}
+.loc-tree, .loc-kids { list-style: none; margin: 0; padding: 0; }
+.loc-kids { padding-left: var(--lucio-space-5); }
+
+.loc-row {
+  display: grid; grid-template-columns: 24px 32px minmax(0, 1fr) auto 32px; align-items: center; gap: var(--lucio-space-2);
+  min-height: 56px; padding: var(--lucio-space-2) var(--lucio-space-3) var(--lucio-space-2) var(--lucio-space-2);
+  border-top: 1px solid var(--border);
+  transition: background-color var(--lucio-motion-fast) var(--lucio-ease-standard);
+}
+.loc-tree > .loc-node:first-child > .loc-row { border-top: 0; }
+.loc-row:hover { background: var(--hover-wash); }
+
+.grip, .grip-space, .caret-space { width: 24px; height: 32px; }
+.caret-space { width: 32px; }
+.grip { display: grid; place-items: center; color: var(--fg-muted); cursor: grab; touch-action: none; border-radius: var(--lucio-radius-sm); }
+.grip:hover { color: var(--fg); }
+.caret svg.i { transition: transform var(--lucio-motion-fast) var(--lucio-ease-standard); }
+.caret[aria-expanded="true"] svg.i { transform: rotate(90deg); }
+
+.loc-main { min-width: 0; }
+.loc-title { margin: 0; display: flex; align-items: center; gap: var(--lucio-space-1) var(--lucio-space-2); flex-wrap: wrap; }
+.loc-title .name { font-weight: 500; color: var(--fg); text-decoration: none; overflow-wrap: anywhere; }
+.loc-title .name:hover { text-decoration: underline; text-decoration-color: var(--accent-fg); text-underline-offset: 3px; }
+.loc-main .note { margin: 2px 0 0; font-size: 14px; line-height: 1.5; color: var(--fg-muted); }
+.loc-main .data { margin-top: 2px; }
+.loc-row > .num { min-width: 3ch; text-align: right; font: 400 12px/1.4 var(--lucio-font-mono); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: var(--fg); }
+
+.loc-node.is-archived > .loc-row .name,
+.loc-node.is-removed > .loc-row .name,
+.loc-node.is-removed > .loc-row > .num { color: var(--fg-muted); }
+
+/* ---- dragging a row (pointer only; Move to… is the way on touch and keyboard) */
+body.is-dragging, body.is-dragging * { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+.is-source { background: var(--accent-wash); }
+.loc-row.is-source { outline: 1px dashed var(--border-strong); outline-offset: -1px; }
+.is-target { outline: 2px solid var(--accent-fg); outline-offset: -2px; background: var(--accent-wash); }
+.drop-top.is-target { color: var(--fg); }
+
+/* ---- the location dialog */
+.loc-dialog .grid-fields { display: grid; gap: var(--lucio-space-3); margin-top: var(--lucio-space-3); padding-left: calc(18px + var(--lucio-space-2)); }
+.loc-dialog code { font: 400 14px/1.5 var(--lucio-font-mono); background: var(--bg-2); padding: 0 var(--lucio-space-1); border-radius: var(--lucio-radius-sm); overflow-wrap: anywhere; }
+.loc-dialog [data-web-address] { display: block; }
+
+/* ---- phones: no drag handle (Move to… instead), bigger targets for a thumb */
+@media (pointer: coarse) {
+  .loc-row { grid-template-columns: 40px minmax(0, 1fr) auto 40px; padding-left: var(--lucio-space-1); }
+  .grip, .grip-space { display: none; }
+  .caret-space { width: 40px; }
+  .loc-row .btn.icon-only.compact { width: 40px; height: 40px; }
+  .tree-head { padding-left: calc(var(--lucio-space-1) + 40px + var(--lucio-space-2)); padding-right: calc(var(--lucio-space-3) + 40px + var(--lucio-space-2)); }
+}
+@media (max-width: 599px) {
+  .loc-kids { padding-left: var(--lucio-space-4); }
+  .loc-row { gap: var(--lucio-space-1); padding-right: var(--lucio-space-1); }
+}
+
+/* "Delete forever?" with its countdown stays on one line. */
+.menu-list { min-width: 208px; }

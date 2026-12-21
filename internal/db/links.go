@@ -113,6 +113,90 @@ func (d *DB) ListLinks(uid int64, showRemoved bool) ([]Link, error) {
 	return links, rows.Err()
 }
 
+// LinkRow is a link as the Shortlinks page lists it: an item link carries
+// its item's name, state and location (all the user's own, by the join).
+type LinkRow struct {
+	Link
+	ItemName     sql.NullString
+	ItemState    sql.NullString // the item's lifecycle_state
+	ItemLocation sql.NullString // the item's location name
+}
+
+// ListLinkRows is ListLinks with the item of each item link.
+func (d *DB) ListLinkRows(uid int64, showRemoved bool) ([]LinkRow, error) {
+	query := `SELECT lk.id, lk.slug, lk.url, lk.item_id, lk.created_by, lk.clicks, lk.lifecycle_state, lk.created_at, lk.user_id,
+			i.name, i.lifecycle_state, l.name
+		FROM links lk
+		LEFT JOIN items i ON i.id = lk.item_id AND i.user_id = lk.user_id
+		LEFT JOIN locations l ON l.id = i.location_id AND l.user_id = i.user_id
+		WHERE lk.user_id = ?`
+	if !showRemoved {
+		query += " AND lk.lifecycle_state != 'removed'"
+	}
+	query += " ORDER BY CASE lk.lifecycle_state WHEN 'archived' THEN 1 WHEN 'removed' THEN 2 ELSE 0 END, lk.id DESC"
+
+	rows, err := d.Conn.Query(query, uid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []LinkRow
+	for rows.Next() {
+		var r LinkRow
+		var ts string
+		if err := rows.Scan(&r.ID, &r.Slug, &r.URL, &r.ItemID, &r.CreatedBy, &r.Clicks, &r.LifecycleState, &ts, &r.UserID,
+			&r.ItemName, &r.ItemState, &r.ItemLocation); err != nil {
+			return nil, err
+		}
+		r.CreatedAt, _ = time.Parse("2006-01-02 15:04:05", ts)
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// LowercaseSlugs lower-cases every slug that has capitals, since /s/<slug>
+// looks slugs up in lower case (a "Warranty1" link could never be reached).
+// A slug whose lower-case form another link already has is left alone and
+// returned in skipped. Slugs are one namespace for all users, so this is
+// global. Item links are left out: their slugs are generated in lower case,
+// and the item's page address is built from them.
+func (d *DB) LowercaseSlugs() (changed int, skipped []string, err error) {
+	rows, err := d.Conn.Query("SELECT id, slug FROM links WHERE slug != lower(slug) AND item_id IS NULL")
+	if err != nil {
+		return 0, nil, err
+	}
+	type pending struct {
+		id   int64
+		slug string
+	}
+	var todo []pending
+	for rows.Next() {
+		var p pending
+		if err := rows.Scan(&p.id, &p.slug); err != nil {
+			rows.Close()
+			return 0, nil, err
+		}
+		todo = append(todo, p)
+	}
+	rows.Close()
+	for _, p := range todo {
+		var clash int
+		if err := d.Conn.QueryRow("SELECT COUNT(*) FROM links WHERE lower(slug) = lower(?) AND id != ?", p.slug, p.id).Scan(&clash); err != nil {
+			return changed, skipped, err
+		}
+		if clash > 0 {
+			skipped = append(skipped, p.slug)
+			continue
+		}
+		if _, err := d.Conn.Exec("UPDATE links SET slug = lower(slug) WHERE id = ?", p.id); err != nil {
+			return changed, skipped, err
+		}
+		changed++
+	}
+	return changed, skipped, nil
+}
+
 func (d *DB) DeleteLink(uid, id int64) error {
 	res, err := d.Conn.Exec("DELETE FROM links WHERE id = ? AND user_id = ?", id, uid)
 	if err != nil {

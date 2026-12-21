@@ -3,7 +3,14 @@
 // description), set in this site's own fonts rather than the printer's.
 //
 // It is drawn once on a canvas at about 600 dpi and shown as a PNG <img>, so
-// the browser treats it as a picture (right-click, Save Image).
+// the browser treats it as a picture (right-click, Save Image). The note is the
+// one the printer would print (data-note, computed by the server). Markup:
+//   <img data-label-face data-pending data-name data-note data-birthday data-qr
+//        data-download-name>             data-pending (or hidden) until it is drawn
+//   [data-label-fallback]                in the same card: shown if drawing fails
+//   a[data-label-download]               in the same card: gets the PNG and is shown
+// Ink is pure black on white stock (BRAND_GUIDE §10.3). Strict-CSP clean: it only
+// draws on a canvas and sets img.src to a data: URL.
 (function () {
     'use strict';
 
@@ -101,7 +108,7 @@
     function draw(ctx, data, qr, scale) {
         ctx.fillStyle = '#fff';
         ctx.fillRect(0, 0, W * scale, H * scale);
-        ctx.fillStyle = '#111';
+        ctx.fillStyle = '#000';
         var hasQR = !!(qr && qr.box);
         var x = hasQR ? COL : 1.5, width = ((hasQR ? COL_END : 48.5) - x) * scale;
         if (hasQR) {
@@ -156,6 +163,7 @@
             img.onerror = function () { resolve(); };
             img.src = face.dataset.qr;
         });
+        var card = face.closest('.card') || face.closest('section') || face.parentNode;
         Promise.all([fontsReady, qrReady]).then(function () {
             var scale = 24;                                  // px per mm, about 600 dpi
             var canvas = document.createElement('canvas');
@@ -164,6 +172,16 @@
             // A data: URL, which the page's Content-Security-Policy allows (blob: it does not).
             face.src = canvas.toDataURL('image/png');
             face.hidden = false;
+            face.removeAttribute('data-pending');
+            var download = card && card.querySelector('[data-label-download]');
+            if (download) {
+                download.href = face.src;
+                if (face.dataset.downloadName) download.setAttribute('download', face.dataset.downloadName);
+                download.hidden = false;
+            }
+        }).catch(function () {
+            var fallback = card && card.querySelector('[data-label-fallback]');
+            if (fallback) fallback.hidden = false;
         });
     }
 

@@ -40,6 +40,11 @@ const (
 	defaultFoundMailEvery    = 10 * time.Minute
 	defaultFoundMailDailyCap = 200
 	foundMailRetryAfter      = 15 * time.Minute // after a delivery failure
+	// defaultFoundMailGrace holds a new report back from mail for a moment:
+	// the finder usually adds a message or a phone number on the next screen,
+	// and the owner should get one mail with both. A report that already has
+	// details added is due at once.
+	defaultFoundMailGrace = 3 * time.Minute
 )
 
 // kickFoundMail makes sure pending reports get emailed. It returns at once;
@@ -90,12 +95,28 @@ func (s *Server) flushFoundMail() time.Duration {
 		return foundMailRetryAfter
 	}
 
+	st := &s.foundMail
+	var wait time.Duration
+	deferUntil := func(d time.Duration) {
+		if d > 0 && (wait == 0 || d < wait) {
+			wait = d
+		}
+	}
+
 	// Group by item (and so by owner), keeping the order in which items
-	// first appear.
+	// first appear. A report still in its grace period waits (with its
+	// item's others, so they go out together).
 	var order []string
 	groups := map[string][]db.FoundReport{}
+	held := map[string]bool{}
 	for _, r := range reports {
 		key := fmt.Sprintf("%d/%s", r.UserID, r.Slug)
+		if s.foundMailGrace > 0 && r.Followups == 0 {
+			if due := r.CreatedAt.Add(s.foundMailGrace); time.Now().Before(due) {
+				held[key] = true
+				deferUntil(time.Until(due))
+			}
+		}
 		if _, seen := groups[key]; !seen {
 			order = append(order, key)
 		}
@@ -111,15 +132,10 @@ func (s *Server) flushFoundMail() time.Duration {
 		dailyCap = defaultFoundMailDailyCap
 	}
 
-	st := &s.foundMail
-	var wait time.Duration
-	deferUntil := func(d time.Duration) {
-		if d > 0 && (wait == 0 || d < wait) {
-			wait = d
-		}
-	}
-
 	for _, key := range order {
+		if held[key] {
+			continue
+		}
 		group := groups[key]
 		now := time.Now()
 
@@ -181,7 +197,11 @@ func foundEmail(reports []db.FoundReport, baseURL string) (subject, body, replyT
 	ref := strings.ToUpper(first.Slug)
 
 	var b strings.Builder
-	if len(reports) == 1 {
+	if len(reports) == 1 && first.MailedAt.Valid {
+		// The finder added details after the first mail went out.
+		subject = fmt.Sprintf("Found: %s (%s), more details", first.ItemName, ref)
+		fmt.Fprintf(&b, "The finder of %q (label %s) added details to their report.\n\n", first.ItemName, ref)
+	} else if len(reports) == 1 {
 		subject = fmt.Sprintf("Found: %s (%s)", first.ItemName, ref)
 		fmt.Fprintf(&b, "Someone reported finding %q (label %s).\n\n", first.ItemName, ref)
 	} else {
@@ -212,6 +232,9 @@ func foundEmail(reports []db.FoundReport, baseURL string) (subject, body, replyT
 
 func writeFoundReport(b *strings.Builder, r *db.FoundReport) {
 	fmt.Fprintf(b, "Time:         %s UTC\n", r.CreatedAt.Format("2006-01-02 15:04:05"))
+	if r.Followups > 0 {
+		b.WriteString("Details:      added by the finder after sending the report\n")
+	}
 	if r.Message != "" {
 		fmt.Fprintf(b, "Message from the finder:\n%s\n\n", indent(r.Message, "    "))
 	}

@@ -1,0 +1,113 @@
+/* Labels: the print dialog (every signed-in page that offers printing), the Labels page
+   (/admin/print) and its printable sheet. Kit and solis.css first; only what these add.
+   The one place #fff (and #000 in print) appears: previews of physical media (brand §10.3). */
+
+/* ------------------------------------------------------------------ print dialog */
+
+.label-dialog .label-body { grid-template-columns: minmax(0, 1fr) 15rem; align-items: start; }
+.label-preview { display: grid; gap: var(--lucio-space-2); min-width: 0; }
+.label-controls { display: grid; gap: var(--lucio-space-4); align-content: start; }
+
+/* The backing paper the stickers sit on: a fixed palette value, the same in both themes,
+   since it is the physical release paper. */
+.label-backing { display: flex; align-items: center; justify-content: center; min-height: 10rem; padding: var(--lucio-space-4); background: var(--lucio-paper-3); border: 1px solid var(--border); border-radius: var(--lucio-radius-sm); }
+.label-sheet { display: grid; justify-items: center; gap: var(--lucio-space-2); width: 100%; }
+.label-sheet[hidden] { display: none; }
+.label-sticker { position: relative; width: 100%; overflow: hidden; background: #fff; border-radius: var(--lucio-radius-sm); }
+.label-sticker img { position: absolute; left: 0; width: 100%; display: block; image-rendering: pixelated; }
+.label-backing.is-stale img { opacity: 0.35; transition: opacity var(--lucio-motion-fast) var(--lucio-ease-standard); }
+.label-placeholder { margin: 0; color: var(--lucio-graphite); font-size: 14px; }
+.label-placeholder[hidden] { display: none; }
+
+.label-meta { display: flex; align-items: center; justify-content: space-between; gap: var(--lucio-space-3); flex-wrap: wrap; min-height: 32px; color: var(--fg-muted); }
+.label-meta .data { font: 400 12px/1.4 var(--lucio-font-mono); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+.label-pager { display: inline-flex; align-items: center; gap: var(--lucio-space-1); }
+.label-pager[hidden] { display: none; }
+.label-preview > .help { margin: 0; }
+.label-preview > .help:empty { display: none; }
+.label-warning-list { margin: 0; padding-left: var(--lucio-space-4); }
+
+.label-printer:empty { display: none; }
+.label-printer-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lucio-space-1) var(--lucio-space-3); margin: 0; }
+.label-printer-line .data, .label-job .data { font: 400 12px/1.4 var(--lucio-font-mono); letter-spacing: 0.04em; color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+.label-again { margin: var(--lucio-space-2) 0 0; }
+.label-copies { width: 6rem; }
+
+/* The status area between the body and the foot: one block per print. */
+.label-outcome { display: grid; gap: var(--lucio-space-3); padding: 0 var(--lucio-space-5) var(--lucio-space-4); }
+.label-outcome:empty { display: none; }
+.label-run { display: grid; }
+.label-run .list-row { padding: var(--lucio-space-1) 0; }
+.alert .label-run { margin-top: var(--lucio-space-2); }
+.alert .label-run .list-row { border-top-color: var(--state-border, var(--border)); }
+.label-looked { margin-top: var(--lucio-space-3); }
+#label-print svg.i { margin-right: var(--lucio-space-1); }
+
+@media (max-width: 859px) {
+  .label-dialog .label-body { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ------------------------------------------------------------------ Labels page */
+
+.labels-page .filter-bar .search { flex: 1 1 16rem; }
+.labels-page .filter-bar .ctl[type="search"] { width: 100%; }
+
+.labels-bar { position: sticky; top: var(--lucio-space-2); z-index: 40; display: flex; align-items: center; gap: var(--lucio-space-3); flex-wrap: wrap; margin-bottom: var(--lucio-space-3); padding: var(--lucio-space-2) var(--lucio-space-2) var(--lucio-space-2) var(--lucio-space-4); background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--lucio-radius-md); }
+.labels-bar .msg { flex: 1; margin: 0; font: 400 12px/1.4 var(--lucio-font-mono); letter-spacing: 0.04em; color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+.labels-bar .row { display: flex; gap: var(--lucio-space-2); flex-wrap: wrap; }
+.labels-bar .short { display: none; }
+.labels-note { margin: 0 0 var(--lucio-space-3); }
+
+.labels-table td.pick, .labels-table th.pick { width: 1px; padding-right: 0; }
+.labels-table .check { min-height: 24px; }
+.labels-table td.name { overflow-wrap: anywhere; }
+.labels-table td.name .tag { margin-left: var(--lucio-space-2); vertical-align: 1px; }
+.labels-table td.link { font: 400 12px/1.4 var(--lucio-font-mono); letter-spacing: 0.04em; white-space: nowrap; }
+.labels-table tr[hidden] { display: none; }
+.labels-none[hidden], .labels-page [hidden] { display: none; }
+.labels-none { margin-top: var(--lucio-space-3); }
+
+@media (max-width: 639px) {
+  /* The bar sits at the bottom, over the list, where the thumb is. */
+  .labels-bar { position: fixed; left: var(--lucio-space-4); right: var(--lucio-space-4); bottom: var(--lucio-space-4); top: auto; margin: 0; box-shadow: var(--shadow-pop); padding-bottom: calc(var(--lucio-space-2) + env(safe-area-inset-bottom)); }
+  .labels-bar .msg { flex: 1; text-align: right; }
+  .labels-bar .row { flex: 1 1 100%; flex-wrap: nowrap; }
+  .labels-bar .row .btn { flex: 1 1 0; min-width: 0; }
+  .labels-bar .long { display: none; }
+  .labels-bar .short { display: inline; }
+  .labels-page { padding-bottom: 9rem; }
+}
+
+@container (max-width: 480px) {
+  .labels-table td.pick { position: absolute; width: auto; }
+  .labels-table td.pick::before { content: none; }
+  .labels-table tbody tr { position: relative; padding-left: calc(var(--lucio-space-4) + 28px); }
+  .labels-table td.pick { left: var(--lucio-space-4); top: var(--lucio-space-3); padding: 0; }
+}
+
+/* ------------------------------------------------------------------ printable sheet */
+
+/* The sheet is white paper on screen too, black ink, whatever the theme. */
+.sheet { padding: var(--lucio-space-5); background: #fff; color: #000; border: 1px solid var(--border); border-radius: 0; }
+.sheet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--lucio-space-4); margin: 0; padding: 0; list-style: none; }
+.sheet-label { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: var(--lucio-space-1); aspect-ratio: 1; padding: var(--lucio-space-3); border: 1px dashed var(--lucio-paper-3); text-align: center; break-inside: avoid; page-break-inside: avoid; overflow: hidden; }
+.sheet-name { margin: 0; width: 100%; font: 700 15px/1.2 var(--lucio-font-display); color: #000; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sheet .sheet-qr { display: block; width: 110px; height: 110px; max-width: 100%; image-rendering: pixelated; }
+.sheet-slug { margin: 0; font: 500 12px/1.3 var(--lucio-font-mono); color: #000; }
+.sheet-help { margin: 0 0 var(--lucio-space-4); }
+
+@media print {
+  @page { margin: 0.4in; }
+  html, body { background: #fff; color: #000; }
+  body::before { display: none; }
+  .topbar, .sidebar, .sidebar-backdrop, .skip-link, #toasts, .shell-foot, .page-head, .sheet-help, dialog { display: none; }
+  .shell.has-sidebar { display: block; }
+  .main, .shell.has-sidebar .main { max-width: none; margin: 0; padding: 0; }
+  .sheet { padding: 0; border: 0; }
+  /* Today's numbers (the old styles.css), kept so lucio's sticker paper still lines up. */
+  .sheet-grid { grid-template-columns: repeat(4, 1fr); gap: 15px; }
+  .sheet-label { border: 1px solid #000; border-radius: 0; padding: 8px; }
+  .sheet-name { font-size: 10pt; }
+  .sheet .sheet-qr { width: 1.8in; height: 1.8in; }
+  .sheet-slug { font-size: 8pt; }
+}

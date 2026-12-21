@@ -1,0 +1,140 @@
+{{define "title"}}{{T "app.title.assets"}}{{end}}
+
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/items.css"}}">
+<script type="application/json" data-i18n>{{TMap "assets.js."}}</script>{{end}}
+
+{{define "scripts"}}<script src="{{asset "js/items.js"}}" defer></script>{{end}}
+
+{{define "content"}}{{$v := .View}}
+<div class="page-head">
+  <div>
+    <h1>{{T "nav.assets"}}</h1>
+    <p class="data-line" id="items-count">{{if $v.Filtered}}{{TF "assets.count_filtered" (len $v.Rows) $v.Total}}{{else}}{{Tn "assets.count" $v.Total}}{{end}}</p>
+  </div>
+  <div class="actions"><a class="btn primary" href="/admin/items/new">{{template "icon-plus"}}{{T "assets.add"}}</a></div>
+</div>
+
+<form class="filter-bar items-filter" method="GET" action="/admin/items" role="search" data-items-filter>
+  <div class="field search">
+    <label class="visually-hidden" for="items-q">{{T "assets.filter.search"}}</label>
+    <div class="affix"><span class="pre">{{template "icon-search"}}</span><input class="ctl" id="items-q" name="search" type="search" value="{{.SearchQuery}}" placeholder="{{T "assets.filter.search_placeholder"}}" enterkeyhint="search" autocomplete="off" spellcheck="false"></div>
+  </div>
+  <button class="btn secondary filter-toggle" type="button" aria-expanded="false" aria-controls="filter-more" data-filter-toggle hidden>{{T "assets.filter.more"}}{{if $v.MoreCount}}<span class="filter-count">{{$v.MoreCount}}</span>{{end}}</button>
+  <div class="filter-more" id="filter-more">
+    <div class="sel">
+      <label class="visually-hidden" for="items-status">{{T "assets.filter.status"}}</label>
+      <select class="ctl" id="items-status" name="status" data-autosubmit>
+        <option value="">{{T "assets.filter.all_statuses"}}</option>
+        {{range statuses}}<option value="{{.}}"{{if eq . $.SelectedStatus}} selected{{end}}>{{T (statusKey .)}}</option>{{end}}
+      </select>{{template "sel-chevron"}}
+    </div>
+    <div class="sel">
+      <label class="visually-hidden" for="items-location">{{T "assets.filter.location"}}</label>
+      <select class="ctl" id="items-location" name="location" data-autosubmit>
+        <option value="">{{T "assets.filter.all_locations"}}</option>
+        {{range $v.Locations}}<option value="{{.ID}}"{{if eq .ID $.SelectedLocation}} selected{{end}}>{{.Path}}{{if .Archived}} · {{T "lifecycle.archived"}}{{else if .Removed}} · {{T "lifecycle.removed"}}{{end}}</option>{{end}}
+      </select>{{template "sel-chevron"}}
+    </div>
+    <div class="sel">
+      <label class="visually-hidden" for="items-tag">{{T "assets.filter.tag"}}</label>
+      <select class="ctl" id="items-tag" name="tag" data-autosubmit>
+        <option value="">{{T "assets.filter.all_tags"}}</option>
+        {{range $v.Tags}}<option value="{{.ID}}"{{if eq .ID $.SelectedTag}} selected{{end}}>{{.Name}}{{if eq .LifecycleState "archived"}} · {{T "lifecycle.archived"}}{{else if eq .LifecycleState "removed"}} · {{T "lifecycle.removed"}}{{end}}</option>{{end}}
+      </select>{{template "sel-chevron"}}
+    </div>
+    <label class="check"><input type="checkbox" name="show_removed" value="1"{{if .ShowRemoved}} checked{{end}} data-autosubmit>{{template "check-box"}}{{T "common.show_removed"}}</label>
+    <button class="btn secondary" type="submit" data-nojs>{{T "assets.filter.apply"}}</button>
+  </div>
+</form>
+
+{{if $v.Filters}}
+<div class="chips filter-chips" aria-label="{{T "assets.filter.active"}}">
+  {{range $v.Filters}}<a class="chip" aria-pressed="true" href="{{.Clear}}" aria-label="{{TF "assets.filter.remove" .Label}}">{{.Label}}{{with .Value}}: <span class="chip-value">{{.}}</span>{{end}}{{template "icon-x"}}</a>{{end}}
+  <a class="link-button" href="/admin/items">{{T "assets.filter.clear_all"}}</a>
+</div>
+{{end}}
+
+<div class="tw items-tw">
+  <div class="card tcard items-card">
+  {{if $v.Rows}}
+    <table class="items-table">
+      <caption class="visually-hidden">{{T "nav.assets"}}</caption>
+      <thead>
+        <tr>
+          <th class="sel-col"><label class="check"><input type="checkbox" data-select-all="items" aria-label="{{T "assets.select_all"}}">{{template "check-box"}}</label></th>
+          <th>{{T "assets.col.name"}}</th>
+          <th>{{T "assets.col.location"}}</th>
+          <th>{{T "assets.col.status"}}</th>
+          <th class="col-wide">{{T "assets.col.tags"}}</th>
+          <th class="num col-wide">{{T "assets.col.qty"}}</th>
+          <th class="num col-wide">{{T "assets.col.birthday"}}</th>
+          <th class="actions"><span class="visually-hidden">{{T "common.actions"}}</span></th>
+        </tr>
+      </thead>
+      <tbody>
+      {{range $v.Rows}}{{$removed := eq .LifecycleState "removed"}}{{$archived := eq .LifecycleState "archived"}}
+        <tr class="{{if $removed}}is-removed{{else if $archived}}is-archived{{end}}" data-item-row data-id="{{.ID}}"{{if .LocationID.Valid}} data-location-id="{{.LocationID.Int64}}"{{end}}>
+          <td class="sel-col">{{if not $removed}}<label class="check"><input type="checkbox" data-select="items" value="{{.ID}}" aria-label="{{TF "assets.select_one" .Name}}">{{template "check-box"}}</label>{{end}}</td>
+          <td class="name">
+            {{if $removed}}<span class="item-name">{{.Name}}</span>{{else}}<a class="item-name" href="{{.URL}}">{{.Name}}</a>{{end}}
+            {{with .ModelNumber}}<span class="data-line model">{{.}}</span>{{end}}
+            <span class="row-meta data-line">{{if .LocationPath}}<span class="truncate">{{.LocationPath}}</span>{{else}}<span class="txt">{{T "common.unassigned"}}</span>{{end}}{{if $removed}}<span class="txt">{{T "lifecycle.removed"}}</span>{{else if $archived}}<span class="txt">{{T "lifecycle.archived"}}</span>{{else}}{{template "status-word" .Status}}{{end}}{{if ne .Quantity 1}}<span>×{{.Quantity}}</span>{{end}}{{with .FirstTag}}<span class="truncate">{{.}}</span>{{end}}</span>
+          </td>
+          <td class="loc">{{if .LocationPath}}{{if .LocationSlug.Valid}}<a href="/{{.LocationSlug.String}}" title="{{.LocationPath}}">{{if .LocationName.Valid}}{{.LocationName.String}}{{else}}{{.LocationPath}}{{end}}</a>{{else}}{{.LocationPath}}{{end}}{{else}}<span class="muted">{{T "common.unassigned"}}</span>{{end}}</td>
+          <td>{{if $removed}}<span class="pill s-neutral"><span class="dot"></span>{{T "lifecycle.removed"}}</span>{{else if $archived}}<span class="pill s-neutral"><span class="dot"></span>{{T "lifecycle.archived"}}</span>{{else}}{{template "status" .Status}}{{end}}</td>
+          <td class="col-wide tags-cell">{{if .Tags}}<span class="tag-list">{{range .Tags}}{{template "tag-link" .}}{{end}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+          <td class="num col-wide">{{.Quantity}}</td>
+          <td class="num col-wide">{{if .Birthday.Valid}}<time datetime="{{.Birthday.String}}">{{.Birthday.String}}</time>{{else}}—{{end}}</td>
+          <td class="actions">
+            <div class="menu">
+              <button class="btn ghost icon-only compact" type="button" data-menu aria-haspopup="menu" aria-expanded="false" aria-label="{{TF "assets.menu.actions_for" .Name}}">{{template "icon-ellipsis"}}</button>
+              <ul class="menu-list" role="menu" hidden>
+              {{if $removed}}
+                <li role="none"><form method="POST" action="/admin/items/restore/{{.ID}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="next" value="{{$v.ListURL}}"><button class="menu-item" type="submit" role="menuitem">{{template "icon-archive-restore"}}<span class="txt">{{T "common.restore"}}</span></button></form></li>
+                <li class="menu-sep" role="separator"></li>
+                <li role="none"><form method="POST" action="/admin/items/permanent-delete/{{.ID}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="next" value="{{$v.ListURL}}"><button class="menu-item danger" type="submit" role="menuitem" data-confirm="{{T "assets.confirm_delete"}}">{{template "icon-trash-2"}}<span class="txt">{{T "common.delete_forever"}}</span></button></form></li>
+              {{else}}
+                <li role="none"><a class="menu-item" role="menuitem" href="{{.URL}}">{{template "icon-arrow-right"}}<span class="txt">{{T "assets.menu.open"}}</span></a></li>
+                <li role="none"><a class="menu-item" role="menuitem" href="/admin/items/edit/{{.ID}}">{{template "icon-pencil"}}<span class="txt">{{T "common.edit"}}</span></a></li>
+                {{if not $archived}}<li role="none"><button class="menu-item" type="button" role="menuitem" data-move-items="{{.ID}}"{{if .LocationID.Valid}} data-move-current="{{.LocationID.Int64}}"{{end}}>{{template "icon-folder-input"}}<span class="txt">{{T "assets.menu.move"}}</span></button></li>{{end}}
+                {{if $.LabelPrinting}}<li role="none"><button class="menu-item" type="button" role="menuitem" data-print-items="{{.ID}}">{{template "icon-printer"}}<span class="txt">{{T "assets.menu.print"}}</span></button></li>{{end}}
+                {{if .ShortSlug}}<li role="none"><button class="menu-item" type="button" role="menuitem" data-qr="{{.ShortSlug}}" data-qr-name="{{.Name}}">{{template "icon-qr-code"}}<span class="txt">{{T "assets.menu.qr"}}</span></button></li>{{end}}
+                <li class="menu-sep" role="separator"></li>
+                {{if $archived}}
+                <li role="none"><form method="POST" action="/admin/items/restore/{{.ID}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="next" value="{{$v.ListURL}}"><button class="menu-item" type="submit" role="menuitem">{{template "icon-archive-restore"}}<span class="txt">{{T "assets.menu.unarchive"}}</span></button></form></li>
+                {{else}}
+                <li role="none"><form method="POST" action="/admin/items/archive/{{.ID}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="next" value="{{$v.ListURL}}"><button class="menu-item" type="submit" role="menuitem">{{template "icon-archive"}}<span class="txt">{{T "common.archive"}}</span></button></form></li>
+                {{end}}
+                <li role="none"><form method="POST" action="/admin/items/remove/{{.ID}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="next" value="{{$v.ListURL}}"><button class="menu-item danger" type="submit" role="menuitem">{{template "icon-trash-2"}}<span class="txt">{{T "common.remove"}}</span></button></form></li>
+              {{end}}
+              </ul>
+            </div>
+          </td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  {{else if $v.Filtered}}
+    <div class="empty"><p>{{T "assets.empty.filtered"}}</p><a class="btn secondary" href="/admin/items{{if .ShowRemoved}}?show_removed=1{{end}}">{{T "assets.empty.clear"}}</a></div>
+  {{else}}
+    <div class="empty"><p>{{if .ShowRemoved}}{{T "assets.empty.none_removed"}}{{else if $v.HasAnyItems}}{{T "assets.empty.filtered"}}{{else}}{{T "assets.empty.none"}}{{end}}</p><a class="btn primary" href="/admin/items/new">{{template "icon-plus"}}{{T "assets.add"}}</a></div>
+  {{end}}
+  </div>
+</div>
+
+<div class="bulkbar" data-bulkbar="items" role="region" aria-label="{{T "assets.bulk.region"}}" hidden>
+  <p class="msg" data-bulk-count></p>
+  <div class="row">
+    <button class="btn secondary compact" type="button" data-move-items="selection:items" data-bulk-move>{{template "icon-folder-input"}}{{T "assets.bulk.move"}}</button>
+    <div class="menu">
+      <button class="btn secondary compact" type="button" data-menu aria-haspopup="menu" aria-expanded="false">{{T "assets.bulk.status"}}{{template "icon-chevron-down"}}</button>
+      <ul class="menu-list" role="menu" hidden>
+        {{range statuses}}<li role="none"><button class="menu-item {{statusClass .}}" type="button" role="menuitem" data-status-items="selection:items" data-status="{{.}}"><span class="dot"></span><span>{{T (statusKey .)}}</span></button></li>{{end}}
+      </ul>
+    </div>
+    {{if .LabelPrinting}}<button class="btn secondary compact" type="button" data-print-items="selection:items">{{template "icon-printer"}}{{T "assets.bulk.print"}}</button>{{end}}
+    <button class="btn ghost compact" type="button" data-bulk-clear>{{T "common.clear"}}</button>
+  </div>
+</div>
+{{if .LabelPrinting}}{{template "label_dialog" .}}{{end}}
+{{end}}

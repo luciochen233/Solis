@@ -41,11 +41,17 @@ type Server struct {
 	// everyone together can store, and how many emails one item can trigger.
 	foundIPLimiter  *httpguard.RateLimiter
 	foundAllLimiter *httpguard.RateLimiter
+	// foundMoreLimiter paces the details a finder adds to a report (step 2
+	// of the finder's page); nil means unpaced.
+	foundMoreLimiter *httpguard.RateLimiter
 	// Notification pacing (see found_mail.go); zero values mean the defaults.
 	foundMailEvery    time.Duration
 	foundMailDailyCap int
-	foundMail         foundMailState
-	mailer            notify.Mailer
+	// foundMailGrace holds a new report back from mail this long, so the
+	// details its finder adds next go out in the same mail; 0 = none.
+	foundMailGrace time.Duration
+	foundMail      foundMailState
+	mailer         notify.Mailer
 	// glimmer is set when item QR codes should use Glimmer short links
 	// ([shortlinks] provider = "glimmer"); nil means the built-in /s/ links.
 	glimmer *shortlink.Glimmer
@@ -92,8 +98,10 @@ func New(cfg *config.Config, database *db.DB) *Server {
 		authLimiter: httpguard.NewRateLimiter(2 * time.Second),
 		pwGate:      httpguard.NewPasswordGate(runtime.NumCPU()),
 
-		foundIPLimiter:  httpguard.NewRateLimiter(time.Minute),
-		foundAllLimiter: httpguard.NewRateLimiter(3 * time.Second),
+		foundIPLimiter:   httpguard.NewRateLimiter(time.Minute),
+		foundAllLimiter:  httpguard.NewRateLimiter(3 * time.Second),
+		foundMoreLimiter: httpguard.NewRateLimiter(10 * time.Second),
+		foundMailGrace:   defaultFoundMailGrace,
 		mailer: notify.Mailer{
 			Host:     cfg.SMTP.Host,
 			Port:     cfg.SMTP.Port,
@@ -298,6 +306,7 @@ func (s *Server) routes() *routeMux {
 	mux.HandleFunc("POST /admin/drawers/edit/{id}", s.requireAuth(s.requireCSRF(s.handleDrawerEdit)))
 	mux.HandleFunc("POST /admin/drawers/remove/{id}", s.requireAuth(s.requireCSRF(s.handleDrawerRemove)))
 	mux.HandleFunc("POST /admin/drawers/move", s.requireAuth(s.requireCSRF(s.handleDrawerMove)))
+	mux.HandleFunc("POST /admin/drawers/place", s.requireAuth(s.requireCSRF(s.handleDrawerPlace)))
 
 	// 8. Admin tags management
 	mux.HandleFunc("GET /admin/tags", s.requireAuth(s.handleAdminTags))
@@ -310,6 +319,7 @@ func (s *Server) routes() *routeMux {
 	mux.HandleFunc("POST /admin/tags/permanent-delete/{id}", s.requireAuth(s.requireCSRF(s.handleTagPermanentDelete)))
 
 	// 9. Admin custom shortlinks manager
+	s.loadStoredSettings() // the stored slug length (labels_page.go)
 	mux.HandleFunc("GET /admin/shortener", s.requireAuth(s.handleAdminShortener))
 	mux.HandleFunc("POST /admin/shortener/new", s.requireAuth(s.requireCSRF(s.handleLinkCreate)))
 	mux.HandleFunc("POST /admin/shortener/edit/{id}", s.requireAuth(s.requireCSRF(s.handleLinkSave)))
@@ -334,9 +344,12 @@ func (s *Server) routes() *routeMux {
 	}
 
 	// 10b. Found-item reports: public submit, admin list
-	mux.HandleFunc("POST /found/{slug}", s.requireCSRF(s.handleFoundReport))
+	// The public submit checks its CSRF token itself (a stale page gets the
+	// finder's page back with a note, not a bare 403; found.go).
+	mux.HandleFunc("POST /found/{slug}", s.handleFoundReport)
 	mux.HandleFunc("GET /admin/found", s.requireAuth(s.handleAdminFound))
 	mux.HandleFunc("POST /admin/found/delete/{id}", s.requireAuth(s.requireCSRF(s.handleAdminFoundDelete)))
+	mux.HandleFunc("POST /admin/found/handled/{id}", s.requireAuth(s.requireCSRF(s.handleAdminFoundHandled)))
 
 	// 11. MCP endpoint
 	if s.cfg.MCP.Enabled {
@@ -350,6 +363,7 @@ func (s *Server) routes() *routeMux {
 
 	// 13. Asynchronous move endpoints
 	mux.HandleFunc("POST /admin/items/move", s.requireAuth(s.requireCSRF(s.handleItemMove)))
+	mux.HandleFunc("POST /admin/items/status/{id}", s.requireAuth(s.requireCSRF(s.handleItemStatus)))
 	mux.HandleFunc("POST /admin/locations/move", s.requireAuth(s.requireCSRF(s.handleLocationMove)))
 
 	// 14. Shared bulk endpoints (items_bulk.go): the Move-to dialog and status changes

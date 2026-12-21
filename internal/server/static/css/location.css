@@ -1,0 +1,132 @@
+/* A location's own page (/<location-slug>, owner view): crumbs, drawer grid,
+   sub-locations, items. locations-tags.md §3.b. Kit variables only. */
+
+.data { margin: 0; font: 400 12px/1.4 var(--lucio-font-mono); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: var(--fg-muted); }
+
+/* ---- header */
+.crumb ol { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--lucio-space-1) var(--lucio-space-2); margin: 0; padding: 0; }
+.crumb li { display: inline-flex; align-items: center; gap: var(--lucio-space-2); min-width: 0; }
+.crumb li + li::before { content: "/"; color: var(--fg-muted); }
+.crumb a { color: inherit; text-decoration: none; border-radius: var(--lucio-radius-sm); padding: 2px var(--lucio-space-1); margin: -2px calc(-1 * var(--lucio-space-1)); }
+.crumb a:hover { color: var(--fg); }
+.crumb [aria-current] { color: var(--fg); }
+.loc-head h1 { overflow-wrap: anywhere; }
+.loc-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lucio-space-2); }
+.page-head p.loc-facts { margin-top: var(--lucio-space-2); }
+
+/* ---- status line: what a drag or a move is doing; fixed at the bottom while dragging */
+#loc-status { margin: 0 0 var(--lucio-space-3); }
+#loc-status:empty { display: none; }
+#loc-status.is-live, .grid-status.is-live {
+  position: fixed; z-index: 80; left: 50%; bottom: var(--lucio-space-5); transform: translateX(-50%);
+  width: max-content; max-width: calc(100vw - var(--lucio-space-6)); margin: 0; padding: var(--lucio-space-2) var(--lucio-space-4);
+  background: var(--bg-raised); color: var(--fg); border: 1px solid var(--border); border-radius: var(--lucio-radius-md); box-shadow: var(--shadow-pop);
+}
+
+/* ---- drawer grid: one button per cell, one tab stop for the grid (drawers.js) */
+.drawers .section-head .help { max-width: 60ch; }
+.grid-status { margin-bottom: var(--lucio-space-3); }
+.grid-status:empty { display: none; }
+.drawer-scroll { overflow-x: auto; padding: var(--lucio-space-1); margin: calc(-1 * var(--lucio-space-1)); }
+.drawer-grid { --cols: 4; --cell-min: 88px; display: grid; grid-template-columns: repeat(var(--cols), minmax(var(--cell-min), 1fr)); gap: var(--lucio-space-2); }
+.cols-1 { --cols: 1; } .cols-2 { --cols: 2; } .cols-3 { --cols: 3; } .cols-4 { --cols: 4; } .cols-5 { --cols: 5; }
+.cols-6 { --cols: 6; } .cols-7 { --cols: 7; } .cols-8 { --cols: 8; } .cols-9 { --cols: 9; } .cols-10 { --cols: 10; }
+.cols-11 { --cols: 11; } .cols-12 { --cols: 12; } .cols-13 { --cols: 13; } .cols-14 { --cols: 14; } .cols-15 { --cols: 15; }
+.cols-16 { --cols: 16; } .cols-17 { --cols: 17; } .cols-18 { --cols: 18; } .cols-19 { --cols: 19; } .cols-20 { --cols: 20; }
+.drawer-grid.cols-1, .drawer-grid.cols-2, .drawer-grid.cols-3 { max-width: 560px; }
+
+.cell {
+  appearance: none; -webkit-appearance: none; display: grid; grid-template-rows: auto 1fr auto; align-content: start; gap: var(--lucio-space-1);
+  min-width: 0; min-height: 88px; margin: 0; padding: var(--lucio-space-2) var(--lucio-space-3);
+  font: inherit; color: var(--fg); text-align: left; cursor: pointer;
+  background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--lucio-radius-md);
+  transition: border-color var(--lucio-motion-fast) var(--lucio-ease-standard), background-color var(--lucio-motion-fast) var(--lucio-ease-standard);
+  touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none;
+}
+.cell:hover { border-color: var(--border-hover); }
+.cell-top { display: flex; align-items: center; justify-content: space-between; gap: var(--lucio-space-2); }
+.cell .cell-code { font: 500 11px/1.4 var(--lucio-font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--fg-muted); }
+.cell .sw { display: inline-block; width: 8px; height: 8px; flex: none; background: var(--sw, transparent); outline: 1px solid var(--border-strong); outline-offset: -1px; }
+.cell-name { font-size: 14px; line-height: 1.4; font-weight: 500; overflow: hidden; overflow-wrap: break-word; hyphens: auto; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.cell-count { font: 400 12px/1.4 var(--lucio-font-mono); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: var(--fg-muted); }
+.cell.slot { background: transparent; border: 1px dashed var(--border-strong); color: var(--fg-muted); grid-template-rows: auto 1fr; }
+.cell.slot:hover { color: var(--fg); border-color: var(--border-hover); }
+.cell-add { display: grid; place-items: center; }
+.cell-add svg.i { width: 20px; height: 20px; }
+.cell[aria-expanded="true"], .cell[aria-pressed="true"] { border-color: var(--accent-fg); }
+.drawer-grid.is-moving .cell { cursor: crosshair; }
+.cell.is-source { border-style: dashed; border-color: var(--border-strong); background: var(--accent-wash); }
+.cell.is-target { outline: 2px solid var(--accent-fg); outline-offset: 1px; background: var(--accent-wash); }
+
+/* the drawer's menu: one shared list, placed under the chosen cell by drawers.js */
+.menu-list.drawer-menu { position: fixed; top: 0; left: 0; width: max-content; min-width: 200px; max-width: min(320px, calc(100vw - var(--lucio-space-6))); }
+.menu-note { display: grid; gap: 2px; padding: var(--lucio-space-2) var(--lucio-space-3) var(--lucio-space-3); margin-bottom: var(--lucio-space-1); border-bottom: 1px solid var(--border); }
+.dm-name { font-weight: 600; overflow-wrap: anywhere; }
+.dm-count { font: 400 12px/1.4 var(--lucio-font-mono); letter-spacing: 0.04em; color: var(--fg-muted); }
+.dm-names { font-size: 14px; line-height: 1.4; color: var(--fg-muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.dm-names:empty { display: none; }
+
+/* colour picker of the drawer dialog: the 8px swatch beside the select */
+.color-pick { display: flex; align-items: center; gap: var(--lucio-space-3); }
+.color-pick .sel { flex: 1; }
+.color-pick .sw { display: inline-block; width: 8px; height: 8px; flex: none; background: var(--sw, transparent); outline: 1px solid var(--border-strong); outline-offset: -1px; }
+
+/* ---- sub-locations: one card per child, the menu beside the link */
+.loc-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--lucio-space-3); }
+.loc-card { position: relative; min-width: 0; }
+.loc-card > a.card { display: grid; gap: var(--lucio-space-1); height: 100%; padding: var(--lucio-space-4) calc(var(--lucio-space-4) + 40px) var(--lucio-space-4) var(--lucio-space-4); touch-action: pan-y; }
+.loc-card .name { font-weight: 600; overflow-wrap: anywhere; }
+.card-tags { display: flex; flex-wrap: wrap; gap: var(--lucio-space-1); }
+.card-tags:empty { display: none; }
+.loc-card > .menu { position: absolute; top: var(--lucio-space-3); right: var(--lucio-space-3); }
+.loc-card.is-archived .name, .loc-card.is-removed .name { color: var(--fg-muted); }
+.loc-card.is-target > a.card { outline: 2px solid var(--accent-fg); outline-offset: -2px; background: var(--accent-wash); }
+.loc-card.is-source > a.card { outline: 1px dashed var(--border-strong); outline-offset: -1px; background: var(--accent-wash); }
+
+/* ---- items */
+.items-tools { gap: var(--lucio-space-4); }
+.items-tools form { display: flex; align-items: center; gap: var(--lucio-space-2); }
+.items-tw .tcard { overflow: visible; }
+.loc-items th.pick, .loc-items td.pick { width: 1px; padding-right: 0; }
+.loc-items .check { width: 18px; }
+.item-name { display: flex; align-items: center; gap: var(--lucio-space-3); min-width: 0; }
+.thumb { display: block; width: 40px; height: 40px; flex: none; object-fit: cover; background: var(--bg-2); }
+.item-text { min-width: 0; }
+.item-text a { color: var(--fg); text-decoration: none; overflow-wrap: anywhere; }
+.item-text a:hover { text-decoration: underline; text-decoration-color: var(--accent-fg); text-underline-offset: 3px; }
+.item-text .data { margin-top: 2px; font-weight: 400; }
+.loc-items td.st-col .row { flex-wrap: nowrap; gap: var(--lucio-space-1); }
+.loc-items tbody tr[data-drag-handle] { touch-action: pan-y; }
+.loc-items tbody tr.is-source { background: var(--accent-wash); }
+body.is-dragging, body.is-dragging * { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+.crumb a.is-target { outline: 2px solid var(--accent-fg); outline-offset: 1px; background: var(--accent-wash); color: var(--fg); }
+
+/* phone width (the table's container): rows are cards with the box at the left, the menu at the right */
+@container (max-width: 480px) {
+  .loc-items tbody tr { position: relative; padding-left: calc(var(--lucio-space-4) + 18px + var(--lucio-space-3)); padding-right: calc(var(--lucio-space-2) + 40px); }
+  .loc-items td.pick { position: absolute; left: var(--lucio-space-4); top: var(--lucio-space-4); width: auto; padding: 0; }
+  .loc-items td.pick::before, .loc-items td.actions::before { content: none; }
+  .loc-items td.actions { position: absolute; right: var(--lucio-space-1); top: var(--lucio-space-1); left: auto; width: 40px; min-width: 0; padding: 0; display: block; }
+  .loc-items td.actions .btn.icon-only.compact { width: 40px; height: 40px; }
+  .loc-items td.tags-col:not(:has(.chips)) { display: none; }
+  .loc-items td { grid-template-columns: minmax(4.5rem, 30%) 1fr; }
+}
+
+/* ---- the location dialog (same as on the Locations page) */
+.loc-dialog .grid-fields { display: grid; gap: var(--lucio-space-3); margin-top: var(--lucio-space-3); padding-left: calc(18px + var(--lucio-space-2)); }
+.loc-dialog code { font: 400 14px/1.5 var(--lucio-font-mono); background: var(--bg-2); padding: 0 var(--lucio-space-1); border-radius: var(--lucio-radius-sm); overflow-wrap: anywhere; }
+.loc-dialog [data-web-address] { display: block; }
+
+@media (max-width: 599px) {
+  .drawer-grid { --cell-min: 64px; }
+  .cell { min-height: 72px; padding: var(--lucio-space-2); }
+  .cell-name { font-size: 13px; }
+  .loc-cards { grid-template-columns: 1fr; }
+}
+@media (pointer: coarse) {
+  .loc-card > .menu .btn.icon-only.compact { width: 40px; height: 40px; }
+  .loc-card > .menu { top: var(--lucio-space-2); right: var(--lucio-space-2); }
+}
+
+/* "Delete forever?" with its countdown stays on one line. */
+.menu-list { min-width: 208px; }

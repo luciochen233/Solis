@@ -418,8 +418,16 @@ func routeCases() map[string]func(e *isoEnv) {
 
 		// Lists, searches and filters.
 		"GET /admin": func(e *isoEnv) {
-			// Home. The home page agent adds B's own things to want.
-			e.listShowsNothingOfA("home", e.get(e.bCookie, "/admin"), http.StatusOK)
+			// Home: B's board shows B's places (the array and its drawer too) and items, none of A's.
+			e.listShowsNothingOfA("home", e.get(e.bCookie, "/admin"), http.StatusOK, "Bolt wrench", "Bolt cellar", "Bolt rack", "Bolt drawer")
+			e.listShowsNothingOfA("home filtered", e.get(e.bCookie, "/admin?q=zebra&st=Lost&tg="+id(e.aTag)), http.StatusOK, "Bolt wrench")
+			// A has an open found report and B has none: no found-reports chip on B's board.
+			if body := e.get(e.bCookie, "/admin").Body.String(); strings.Contains(body, "data-attn-found") {
+				e.t.Errorf("B's home shows a found-reports chip")
+			}
+			if body := e.get(e.aCookie, "/admin").Body.String(); !strings.Contains(body, "data-attn-found") {
+				e.t.Errorf("A's home does not show A's found-reports chip")
+			}
 			e.sameAsMissing("GET /admin?view=", e.byID(http.MethodGet, "/admin?view={id}", nil), id(e.aItem), id(missingID))
 			// Old bookmarks of the list go to /admin/items with the same query.
 			rec := e.get(e.bCookie, "/admin?search=wrench")
@@ -550,6 +558,33 @@ func routeCases() map[string]func(e *isoEnv) {
 			e.sameAsMissing("move B's item into A's location", func(ref string) *httptest.ResponseRecorder {
 				return e.postForm(e.bCookie, "/admin/items/move", url.Values{"item_id": {id(e.bItem)}, "location_id": {ref}})
 			}, id(e.aGarage), id(missingID))
+			// From the item page (next=item): the redirect must not name A's places.
+			e.sameAsMissing("move A's item, next=item", func(ref string) *httptest.ResponseRecorder {
+				return e.postForm(e.bCookie, "/admin/items/move", url.Values{"item_id": {ref}, "location_id": {id(e.bLoc)}, "next": {"item"}})
+			}, id(e.aItem), id(missingID))
+			e.sameAsMissing("move B's item into A's location, next=item", func(ref string) *httptest.ResponseRecorder {
+				return e.postForm(e.bCookie, "/admin/items/move", url.Values{"item_id": {id(e.bItem)}, "location_id": {ref}, "next": {"item"}})
+			}, id(e.aShelf), id(missingID))
+		},
+		"POST /admin/items/status/{id}": func(e *isoEnv) {
+			e.sameAsMissing("status of A's item", e.byID(http.MethodPost, "/admin/items/status/{id}", url.Values{"status": {"Lost"}}), id(e.aItem), id(missingID))
+			e.sameAsMissing("status of A's item as JSON", func(ref string) *httptest.ResponseRecorder {
+				form := url.Values{"status": {"Lost"}, "csrf_token": {isoCSRF}}
+				req := httptest.NewRequest(http.MethodPost, "/admin/items/status/"+ref, strings.NewReader(form.Encode()))
+				req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				req.Header.Set("Accept", "application/json")
+				req.Header.Set("X-CSRF-Token", isoCSRF)
+				req.AddCookie(&http.Cookie{Name: "csrf", Value: isoCSRF})
+				req.AddCookie(e.bCookie)
+				rec := httptest.NewRecorder()
+				e.mux.ServeHTTP(rec, req)
+				return rec
+			}, id(e.aItem), id(missingID))
+			// "View as finder" is the owner's: B asking for it on A's item gets the plain guest card.
+			garage, _ := e.s.db.GetLocation(1, e.aGarage)
+			if body := e.get(e.bCookie, "/"+garage.Slug+"/"+e.aSlug+"?as=guest").Body.String(); strings.Contains(body, "ZEBRA-SN-1") || strings.Contains(body, "/admin/items/status/") {
+				e.t.Errorf("B sees A's item record through ?as=guest")
+			}
 		},
 
 		"GET /admin/locations": func(e *isoEnv) {
@@ -601,6 +636,30 @@ func routeCases() map[string]func(e *isoEnv) {
 			}, id(e.aGarage), id(missingID))
 		},
 		"POST /admin/drawers/remove/{id}": idRoute(http.MethodPost, "/admin/drawers/remove/{id}", drawer),
+		"POST /admin/drawers/place": func(e *isoEnv) {
+			// A's sub-location of A's grid (no cell yet) answers B like a missing one,
+			// as a form post and as a script's JSON request.
+			e.sameAsMissing("place A's location", func(ref string) *httptest.ResponseRecorder {
+				return e.postForm(e.bCookie, "/admin/drawers/place", url.Values{"location_id": {ref}, "row": {"1"}, "col": {"1"}})
+			}, id(e.aShelf), id(missingID))
+			e.sameAsMissing("place A's location (JSON)", func(ref string) *httptest.ResponseRecorder {
+				req := httptest.NewRequest(http.MethodPost, "/admin/drawers/place", strings.NewReader(url.Values{"location_id": {ref}, "row": {"1"}, "col": {"1"}}.Encode()))
+				req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				req.Header.Set("Accept", "application/json")
+				req.Header.Set("X-CSRF-Token", isoCSRF)
+				req.AddCookie(&http.Cookie{Name: "csrf", Value: isoCSRF})
+				req.AddCookie(e.bCookie)
+				rec := httptest.NewRecorder()
+				e.mux.ServeHTTP(rec, req)
+				return rec
+			}, id(e.aDrawer), id(missingID))
+			// B's own drawer into B's own free cell works.
+			rec := e.postForm(e.bCookie, "/admin/drawers/place", url.Values{"location_id": {id(e.bDrawer)}, "row": {"0"}, "col": {"0"}})
+			if rec.Code != http.StatusSeeOther || !strings.Contains(flashOf(rec), "toast.drawer.placed") {
+				e.t.Errorf("B placing B's drawer: %d %q", rec.Code, flashOf(rec))
+			}
+			e.checkAUnchanged("B places B's drawer")
+		},
 		"POST /admin/drawers/move": func(e *isoEnv) {
 			e.sameAsMissing("move A's drawer", func(ref string) *httptest.ResponseRecorder {
 				return e.postForm(e.bCookie, "/admin/drawers/move", url.Values{"drawer_id": {ref}, "row": {"1"}, "col": {"1"}})
@@ -711,6 +770,16 @@ func routeCases() map[string]func(e *isoEnv) {
 		"POST /admin/found/delete/{id}": func(e *isoEnv) {
 			e.sameAsMissing("delete A's report", e.byID(http.MethodPost, "/admin/found/delete/{id}", nil), id(e.aReport), id(missingID))
 		},
+		"POST /admin/found/handled/{id}": func(e *isoEnv) {
+			// B marking A's report handled (or open) answers as on a missing
+			// report and leaves A's report open; A's own count is untouched.
+			for _, v := range []string{"1", "0"} {
+				e.sameAsMissing("mark A's report handled="+v, e.byID(http.MethodPost, "/admin/found/handled/{id}", url.Values{"handled": {v}}), id(e.aReport), id(missingID))
+			}
+			if n, _ := e.s.db.CountOpenFoundReports(1); n != 1 {
+				e.t.Errorf("A's open reports: %d, want 1", n)
+			}
+		},
 
 		// MCP: TestMCPIsolation goes through every tool.
 		"POST /mcp": func(e *isoEnv) {
@@ -778,6 +847,13 @@ func routeCases() map[string]func(e *isoEnv) {
 			}
 			e.baseline = e.snapshotA() // the new report is A's, as it should be
 			e.listShowsNothingOfA("B's found reports", e.get(e.bCookie, "/admin/found"), http.StatusOK)
+			// Step 2 of the finder's page goes by the report's follow-up
+			// token only: B naming A's older report by its id changes nothing.
+			e.postForm(e.bCookie, "/found/"+e.aSlug, url.Values{"report": {strconv.FormatInt(e.aReport, 10)}, "message": {"zebra rewrite"}})
+			if older, _ := e.s.db.ListFoundReports(1, 10); len(older) < 2 || older[len(older)-1].Message != "zebra found on the bus" {
+				e.t.Errorf("a report id was taken for a follow-up token: %+v", older)
+			}
+			e.baseline = e.snapshotA()
 		},
 	}
 }

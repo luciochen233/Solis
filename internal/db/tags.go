@@ -2,6 +2,7 @@ package db
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -47,6 +48,15 @@ func (d *DB) GetTag(uid, id int64) (*Tag, error) {
 func (d *DB) GetTagByName(uid int64, name string) (*Tag, error) {
 	row := d.Conn.QueryRow("SELECT "+tagColumns+" FROM tags WHERE name = ? AND user_id = ?", name, uid)
 	return scanTag(row)
+}
+
+// TagNameTaken reports the name of another of the user's tags that differs
+// from name only in letter case (or not at all), so "fragile" is refused
+// next to "Fragile". exceptID is the tag being renamed (0 when creating).
+func (d *DB) TagNameTaken(uid int64, name string, exceptID int64) (string, bool) {
+	var other string
+	err := d.Conn.QueryRow("SELECT name FROM tags WHERE user_id = ? AND id != ? AND name = ? COLLATE NOCASE LIMIT 1", uid, exceptID, name).Scan(&other)
+	return other, err == nil
 }
 
 // tagName returns the name of the user's tag, or sql.ErrNoRows.
@@ -124,7 +134,7 @@ func (d *DB) ListTags(uid int64, showRemoved bool) ([]Tag, error) {
 	if !showRemoved {
 		query += " AND lifecycle_state != 'removed'"
 	}
-	query += " ORDER BY CASE lifecycle_state WHEN 'archived' THEN 1 WHEN 'removed' THEN 2 ELSE 0 END, name ASC"
+	query += " ORDER BY CASE lifecycle_state WHEN 'archived' THEN 1 WHEN 'removed' THEN 2 ELSE 0 END, name COLLATE NOCASE ASC"
 
 	rows, err := d.Conn.Query(query, uid)
 	if err != nil {
@@ -153,4 +163,32 @@ func scanTag(row interface {
 	}
 	t.CreatedAt, _ = time.Parse("2006-01-02 15:04:05", created)
 	return &t, nil
+}
+
+// ItemCountsByTag counts the user's items (not removed) that carry each tag.
+func (d *DB) ItemCountsByTag(uid int64) (map[int64]int, error) {
+	rows, err := d.Conn.Query(`SELECT it.tag_id, COUNT(*) FROM item_tags it
+		JOIN items i ON i.id = it.item_id AND i.user_id = ? AND i.lifecycle_state != 'removed'
+		JOIN tags t ON t.id = it.tag_id AND t.user_id = i.user_id
+		GROUP BY it.tag_id`, uid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]int{}
+	for rows.Next() {
+		var id int64
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		out[id] = n
+	}
+	return out, rows.Err()
+}
+
+// IsDuplicateTag reports whether err is the database refusing a second tag
+// of the same name for one user.
+func IsDuplicateTag(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed")
 }

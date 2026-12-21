@@ -1,0 +1,129 @@
+/* The item page, owner view (item_view.html). Kit variables only; no colours, radii,
+   shadows or fonts of its own. The label stock is physical media: white in both
+   themes (the kit's .label-stock). */
+
+/* ---- head: where it is, what it is, what state it is in, and the jobs */
+.item-head { align-items: flex-end; }
+.item-title { flex: 1 1 28rem; min-width: 0; }
+.item-head h1 { overflow-wrap: anywhere; }
+.item-crumb { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--lucio-space-1); overflow-wrap: anywhere; }
+.item-crumb a { color: inherit; text-decoration: none; border-radius: var(--lucio-radius-sm); }
+.item-crumb a:hover { color: var(--fg); text-decoration: underline; text-decoration-color: var(--accent-fg); text-underline-offset: 0.15em; }
+.item-crumb .sep { color: var(--fg-muted); }
+.item-crumb .cell { white-space: nowrap; }
+.page-head .item-data { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lucio-space-2); margin-top: var(--lucio-space-3); color: var(--fg-muted); max-width: none; }
+.item-data .lucio-data { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--lucio-space-2); color: var(--fg-muted); }
+.item-data .lucio-data .link-button { font: inherit; }
+.item-actions { flex-wrap: wrap; }
+.item-actions .menu-list { min-width: 100%; }
+.item-actions .menu-item .txt { flex: 1; }
+.item-actions .menu-item[aria-current="true"] { opacity: 1; cursor: default; color: var(--fg); background: var(--accent-wash); }
+.item-status-now { font-weight: 400; color: var(--fg-muted); }
+.item-status-form { display: none; }
+
+/* ---- alerts under the head: text on the left, the one action on the right */
+.item-alert { margin-bottom: var(--lucio-space-4); }
+.item-alert-body { display: flex; align-items: center; justify-content: space-between; gap: var(--lucio-space-3) var(--lucio-space-4); flex-wrap: wrap; }
+.item-alert-body > div { flex: 1 1 18rem; min-width: 0; }
+.item-alert-body form { margin: 0; }
+.item-alert .a-body.lucio-data { margin-top: var(--lucio-space-1); color: var(--fg); }
+
+/* ---- two columns from 1024px: what it is (left), the label and the outside world (right) */
+.item-grid { display: grid; grid-template-columns: minmax(0, 1fr) 352px; gap: var(--lucio-space-6); align-items: start; }
+.item-main, .item-side { display: grid; gap: var(--lucio-space-4); align-content: start; min-width: 0; }
+
+/* ---- cards: label-style section heads, h2 for the outline */
+.item-card .card-head { align-items: baseline; margin-bottom: var(--lucio-space-4); }
+.item-card .card-head h2 { font: 500 11px/1.4 var(--lucio-font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--fg-muted); }
+.item-card .card-head p { margin: 0; }
+.item-card .facts { grid-template-columns: minmax(6rem, auto) 1fr; row-gap: var(--lucio-space-3); }
+.item-card .facts dt { padding-top: 2px; }
+.item-card .facts dd.lucio-data { padding-top: 2px; }
+.item-loc a { color: var(--fg); }
+.item-loc .sep { color: var(--fg-muted); }
+.item-loc .item-move-inline { margin-left: var(--lucio-space-2); }
+.item-serial { display: flex; align-items: center; gap: var(--lucio-space-2); }
+.item-serial .mono { overflow-wrap: anywhere; }
+.item-serial .btn { margin: -6px 0; }
+.item-num { font-size: 14px; }
+.item-card time { white-space: nowrap; }
+.item-card-foot { justify-content: flex-start; margin-top: var(--lucio-space-4); }
+
+/* ---- photo: product shots are never cropped; the graphite fill shows around them */
+.item-photo { aspect-ratio: 4 / 3; max-height: 26rem; }
+.item-photo > img { object-fit: contain; }
+
+/* ---- description keeps its paragraphs */
+.item-desc { white-space: pre-line; overflow-wrap: anywhere; max-width: 68ch; }
+
+/* ---- found reports */
+.item-report-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.item-report { display: grid; gap: var(--lucio-space-1); padding: var(--lucio-space-3) 0; border-top: 1px solid var(--border); }
+.item-report:first-child { border-top: 0; padding-top: 0; }
+.item-report-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--lucio-space-3); flex-wrap: wrap; }
+.item-report-meta { display: flex; flex-wrap: wrap; gap: 0 var(--lucio-space-3); color: var(--fg-muted); margin: 0; }
+.item-report-meta a { color: var(--fg); }
+.item-report-msg { margin: 0; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+
+/* ---- archive or remove */
+.item-lifecycle { margin-top: var(--lucio-space-2); }
+.item-lifecycle-body { display: grid; gap: var(--lucio-space-3); padding-bottom: var(--lucio-space-2); }
+.item-lifecycle-body form { margin: 0; }
+.item-lifecycle-body .help { max-width: 60ch; }
+
+/* ---- label card: the white stock, then its actions and the short link */
+.item-label-stock { margin: 0; position: relative; }
+.item-label-stock .label-face { display: block; width: 100%; height: auto; aspect-ratio: 50 / 15; }
+.item-label-stock .label-face[data-pending] { visibility: hidden; }
+.item-label-stock .item-label-fallback { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: var(--lucio-space-3); text-align: center; font-size: 14px; color: var(--lucio-ash-dark); }
+.item-label-stock .item-label-fallback[hidden] { display: none; }
+.item-label-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lucio-space-2) var(--lucio-space-3); margin-top: var(--lucio-space-4); }
+.item-link { display: grid; gap: var(--lucio-space-2); margin-top: var(--lucio-space-4); padding-top: var(--lucio-space-4); border-top: 1px solid var(--border); }
+.item-link .lucio-data { margin: 0; }
+.item-label > p.muted { margin: var(--lucio-space-4) 0 0; }
+
+/* ---- finder page: the note in a quiet well, no accent colour */
+.item-note { margin: 0; padding: var(--lucio-space-2) var(--lucio-space-3); background: var(--bg-2); border-left: 2px solid var(--border-strong); white-space: pre-line; overflow-wrap: anywhere; }
+.item-finder-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lucio-space-2) var(--lucio-space-4); margin-top: var(--lucio-space-4); }
+.item-finder .alert { margin: 0; }
+
+/* ---- purchase */
+.item-warranty { display: grid; gap: var(--lucio-space-1); justify-items: start; }
+.item-warranty .lucio-data { padding-top: 2px; }
+.item-warranty .nw { white-space: nowrap; }
+.item-receipt { display: flex; align-items: center; gap: var(--lucio-space-3); flex-wrap: wrap; }
+.item-receipt-thumb { width: 64px; height: 64px; flex: none; }
+
+/* ---- photo dialog: the picture at its own size, never past the dialog */
+.item-photo-dialog .dialog-body { padding: 0; background: var(--lucio-graphite-2); }
+.item-photo-dialog .dialog-body img { display: block; max-width: 100%; max-height: 75vh; margin: 0 auto; object-fit: contain; }
+.item-photo-dialog .dialog-head h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- one column under 1024px, in the order a phone wants (item.md §3.2) */
+@media (max-width: 1023px) {
+  .item-grid { display: flex; flex-direction: column; align-items: stretch; gap: var(--lucio-space-4); }
+  .item-main, .item-side { display: contents; }
+  .item-photo { order: 1; }
+  .item-details { order: 2; }
+  .item-label { order: 3; }
+  .item-desc-card { order: 4; }
+  .item-finder { order: 5; }
+  .item-purchase { order: 6; }
+  .item-fields { order: 7; }
+  .item-reports { order: 8; }
+  .item-lifecycle { order: 9; }
+}
+
+/* ---- phones: Move first and full width, Status and Edit side by side under it */
+@media (max-width: 767px) {
+  .item-head { margin-bottom: var(--lucio-space-4); }
+  .page-head .item-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--lucio-space-2); }
+  .item-actions .item-move { grid-column: 1 / -1; }
+  .item-actions > .btn, .item-actions .menu, .item-actions .menu > .btn { width: 100%; }
+  .item-actions .menu-list { left: 0; right: auto; }
+  .item-actions .item-edit:first-child { grid-column: 1 / -1; }
+  .item-photo { margin-inline: 0; }
+  .item-card { padding: var(--lucio-space-4); }
+  .item-card .facts { grid-template-columns: minmax(5.5rem, auto) 1fr; column-gap: var(--lucio-space-3); }
+  .item-label-actions .btn { flex: 1 1 auto; }
+}

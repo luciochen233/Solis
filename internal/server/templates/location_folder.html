@@ -1,356 +1,302 @@
-{{define "title"}}{{with .CurrentLocation}}{{.Name}} · Solis{{else}}{{T "app.title"}}{{end}}{{end}}
+{{define "title"}}{{TF "location.title" .CurrentLocation.Name}}{{end}}
 
-{{define "content"}}
-<div class="folder-view-container">
-    <!-- Folder View Header -->
-    <div class="folder-header">
-        <!-- Breadcrumbs Path -->
-        {{if .IsAuthenticated}}
-        <nav class="folder-breadcrumbs" aria-label="Breadcrumbs">
-            <a href="{{if $.IsAuthenticated}}/admin/locations{{else}}/default-room{{end}}" class="breadcrumb-item breadcrumb-home dropzone" data-location-id="1" data-type="location">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width: 16px; height: 16px;">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12l8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />
-                </svg>
-                <span>{{T "folder.home"}}</span>
-            </a>
-            {{range $idx, $crumb := .Breadcrumbs}}
-                {{if ne $crumb.ID 1}}
-                    <span class="breadcrumb-separator">/</span>
-                    <a href="/{{$crumb.Slug}}" class="breadcrumb-item dropzone {{if eq $crumb.ID $.CurrentLocation.ID}}active{{end}}" data-location-id="{{$crumb.ID}}" data-type="location">
-                        {{$crumb.Name}}
-                    </a>
-                {{end}}
-            {{end}}
-        </nav>
+{{define "head"}}{{if .View}}<link rel="stylesheet" href="{{asset "css/location.css"}}">
+<script type="application/json" data-i18n>{{TMap "locjs."}}</script>{{end}}{{end}}
+
+{{define "scripts"}}{{if .View}}<script src="{{asset "js/locations.js"}}" defer></script>
+<script src="{{asset "js/location.js"}}" defer></script>
+{{if .View.Node.IsArray}}<script src="{{asset "js/drawers.js"}}" defer></script>{{end}}{{end}}{{end}}
+
+{{define "content"}}{{if .View}}{{template "owner" .}}{{else}}
+{{/* A guest (or another user) sees the name and the description, never what is kept here. */}}
+<div class="page-head">
+  <div>
+    <h1>{{.CurrentLocation.Name}}</h1>
+    {{with .CurrentLocation.Description}}<p>{{.}}</p>{{end}}
+  </div>
+</div>
+{{end}}{{end}}
+
+{{define "owner"}}{{$v := .View}}{{$n := $v.Node}}{{$removed := eq $n.LifecycleState "removed"}}
+<div class="page-head loc-head">
+  <div>
+    <nav class="crumb" aria-label="{{T "location.breadcrumb"}}">
+      <ol>
+        <li><a href="/admin/locations" data-drop-location="0" data-drop-accepts="location" data-drop-name="{{T "locations.top_level"}}">{{T "locations.title"}}</a></li>
+        {{range $v.Crumbs}}<li><a href="/{{.Slug}}" data-drop-location="{{.ID}}" data-drop-accepts="item location" data-drop-name="{{.Path}}">{{.Name}}</a></li>{{end}}
+        <li aria-current="page">{{$n.Name}}</li>
+      </ol>
+    </nav>
+    <h1>{{$n.Name}}</h1>
+    {{with $n.Description}}<p>{{.}}</p>{{end}}
+    <p class="data loc-facts">
+      {{if $n.IsDefault}}<span class="tag">{{T "locations.default"}}</span>{{end}}{{template "lifecycle" $n.LifecycleState}}
+      <span>{{Tn "locations.n_items" $v.ItemCount}}{{if ne $n.Direct $n.Total}} · {{Tn "location.in_all" $n.Total}}{{end}}{{if $v.Children}} · {{Tn "locations.sub_n" (len $v.Children)}}{{end}}{{if $n.IsArray}} · {{TF "location.grid_fact" $n.GridRows $n.GridCols}}{{end}}</span>
+    </p>
+  </div>
+  <div class="actions">
+    {{if not $removed}}<button class="btn secondary" type="button" data-loc-edit data-id="{{$n.ID}}" data-name="{{$n.Name}}" data-parent="{{$n.ParentIDValue}}" data-description="{{$n.Description}}" data-rows="{{$n.GridRows}}" data-cols="{{$n.GridCols}}" data-slug="{{$n.Slug}}" data-descendants="{{$n.DescendantIDs}}"{{if $n.IsDefault}} data-default{{end}}>{{template "icon-pencil"}}{{T "common.edit"}}</button>{{end}}
+    <div class="menu">
+      <button class="btn secondary icon-only" type="button" data-menu aria-haspopup="menu" aria-expanded="false" aria-label="{{TF "locations.actions_for" $n.Name}}">{{template "icon-ellipsis"}}</button>
+      <ul class="menu-list" role="menu" hidden>
+        {{if $removed}}
+        <li role="none"><form method="post" action="/admin/locations/restore/{{$n.ID}}"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><input type="hidden" name="next" value="{{$v.Next}}"><button class="menu-item" type="submit" role="menuitem">{{template "icon-archive-restore"}}{{T "common.restore"}}</button></form></li>
+        <li class="menu-sep" role="separator"></li>
+        <li role="none"><form method="post" action="/admin/locations/permanent-delete/{{$n.ID}}"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><input type="hidden" name="next" value="{{$v.UpNext}}"><button class="menu-item danger" type="submit" role="menuitem" data-confirm="{{T "locations.confirm_delete"}}">{{template "icon-trash-2"}}<span class="txt">{{T "common.delete_forever"}}</span></button></form></li>
+        {{else}}
+        <li role="none"><button class="menu-item" type="button" role="menuitem" data-loc-new data-parent="{{$n.ID}}">{{template "icon-plus"}}{{T "locations.add_sub"}}</button></li>
+        {{if not $n.IsDefault}}
+        <li role="none"><button class="menu-item" type="button" role="menuitem" data-loc-move data-id="{{$n.ID}}" data-name="{{$n.Name}}" data-parent="{{$n.ParentIDValue}}" data-reload>{{template "icon-folder-input"}}{{T "locations.move_to"}}</button></li>
+        <li class="menu-sep" role="separator"></li>
+        {{if eq $n.LifecycleState "archived"}}
+        <li role="none"><form method="post" action="/admin/locations/restore/{{$n.ID}}"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><input type="hidden" name="next" value="{{$v.Next}}"><button class="menu-item" type="submit" role="menuitem">{{template "icon-archive-restore"}}{{T "common.restore"}}</button></form></li>
+        {{else}}
+        <li role="none"><form method="post" action="/admin/locations/archive/{{$n.ID}}"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><input type="hidden" name="next" value="{{$v.Next}}"><button class="menu-item" type="submit" role="menuitem">{{template "icon-archive"}}{{T "common.archive"}}</button></form></li>
         {{end}}
-
-        <div class="folder-actions-wrapper">
-            <h1 class="folder-title">{{.CurrentLocation.Name}}</h1>
-            {{if .CurrentLocation.Description}}
-                <p class="folder-description">{{.CurrentLocation.Description}}</p>
-            {{end}}
-
-            <div class="folder-controls" style="margin-top: 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
-                {{if .IsAuthenticated}}
-                <div style="display: flex; gap: 1.25rem; align-items: center; flex-wrap: wrap;">
-                    <label class="checkbox-container" style="display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; font-weight: 500; color: var(--color-text-muted); cursor: pointer;">
-                        <input type="checkbox" id="toggle-removed-checkbox" {{if .ShowRemoved}}checked{{end}} onchange="toggleShowRemoved(this)" style="accent-color: var(--color-brand-primary); cursor: pointer;">
-                        {{T "folder.show_removed"}}
-                    </label>
-                    {{if .DrawerGrid}}
-                    <label class="checkbox-container" style="display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; font-weight: 500; color: var(--color-text-muted); cursor: pointer;">
-                        <input type="checkbox" class="sorting-mode-toggle" onchange="toggleSortingMode(this)" style="accent-color: var(--color-brand-primary); cursor: pointer;">
-                        {{T "locations.sorting_mode"}}
-                    </label>
-                    {{end}}
-                </div>
-                {{end}}
-
-                {{if .IsAuthenticated}}
-                <div style="display: flex; gap: 0.5rem;">
-                    <a href="/admin/locations/edit/{{.CurrentLocation.ID}}" class="btn btn-secondary" style="font-size: 0.85rem; padding: 0.5rem 1rem;">
-                        {{T "folder.edit_location"}}
-                    </a>
-                    <a href="/admin/items/new?location_id={{.CurrentLocation.ID}}" class="btn btn-primary" style="font-size: 0.85rem; padding: 0.5rem 1rem;">
-                        {{T "folder.add_asset_here"}}
-                    </a>
-                </div>
-                {{end}}
-            </div>
-        </div>
-    </div>
-
-    <!-- Move Up Drop Zone (Visible when inside a nested folder & authenticated) -->
-    {{if .IsAuthenticated}}
-        {{if .CurrentLocation.ParentID.Valid}}
-            <div class="move-up-zone dropzone" data-location-id="{{.CurrentLocation.ParentID.Int64}}" data-type="location">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width: 20px; height: 20px; color: var(--color-brand-primary);">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 19.5v-15m0 0l-6.75 6.75M12 4.5l6.75 6.75" />
-                </svg>
-                <span>{{T "folder.drag_up"}}</span>
-            </div>
+        <li role="none"><form method="post" action="/admin/locations/remove/{{$n.ID}}"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><input type="hidden" name="next" value="{{$v.UpNext}}"><button class="menu-item" type="submit" role="menuitem">{{template "icon-trash-2"}}{{T "common.remove"}}</button></form></li>
         {{end}}
-    {{end}}
-
-    <!-- Container Array Drawer Grid -->
-    {{if and .IsAuthenticated .DrawerGrid}}
-    <div class="directory-section drawer-array-section">
-        <h2 class="section-title">{{T "drawer.section_title"}}</h2>
-        <p class="drawer-array-hint">{{T "drawer.hint"}}</p>
-        <div class="drawer-cabinet-wrapper">
-            <div class="drawer-cabinet" id="drawer-cabinet"
-                 data-array-id="{{.CurrentLocation.ID}}"
-                 style="--drawer-cols: {{.CurrentLocation.GridCols}};">
-                {{range $row := .DrawerGrid}}
-                    {{range $cell := $row}}
-                        {{if $cell.Drawer}}
-                            <div class="drawer-cell has-drawer"
-                                 data-row="{{$cell.Row}}" data-col="{{$cell.Col}}"
-                                 data-drawer-id="{{$cell.Drawer.ID}}"
-                                 data-drawer-name="{{$cell.Drawer.Name}}"
-                                 data-drawer-color="{{$cell.Drawer.Color}}"
-                                 data-drawer-slug="{{$cell.Drawer.Slug}}">
-                                <div class="drawer-box">
-                                    <div class="drawer-cavity"></div>
-                                    <div class="drawer-tray" {{if $cell.Drawer.Color}}style="--drawer-color: {{$cell.Drawer.Color}}; --drawer-ink: {{inkFor $cell.Drawer.Color}};"{{end}}>
-                                        <div class="drawer-front">
-                                            <span class="drawer-label">{{$cell.Drawer.Name}}</span>
-                                            <span class="drawer-handle"></span>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="drawer-peek">
-                                    <strong class="drawer-peek-name">{{$cell.Drawer.Name}}</strong>
-                                    <span class="drawer-peek-count">{{$cell.Drawer.ItemCount}} {{T "drawer.items"}}</span>
-                                    {{if $cell.Drawer.ItemNames}}
-                                        <em class="drawer-peek-items">{{$cell.Drawer.ItemNames}}</em>
-                                    {{else}}
-                                        <em class="drawer-peek-items">{{T "drawer.empty_contents"}}</em>
-                                    {{end}}
-                                    <div class="drawer-peek-actions">
-                                        <a href="/{{$cell.Drawer.Slug}}" class="drawer-peek-btn">{{T "drawer.open"}}</a>
-                                        <button type="button" class="drawer-peek-btn" onclick="openDrawerModal(this.closest('.drawer-cell'))">{{T "common.edit"}}</button>
-                                        <form action="/admin/drawers/remove/{{$cell.Drawer.ID}}" method="POST" style="margin:0;" onsubmit="return confirm('{{T "drawer.confirm_remove"}}');">
-                                            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                                            <button type="submit" class="drawer-peek-btn danger">{{T "common.delete"}}</button>
-                                        </form>
-                                    </div>
-                                </div>
-                            </div>
-                        {{else}}
-                            <div class="drawer-cell empty"
-                                 data-row="{{$cell.Row}}" data-col="{{$cell.Col}}"
-                                 role="button" tabindex="0"
-                                 aria-label="{{T "drawer.add"}}"
-                                 onclick="openDrawerModal(this)">
-                                <div class="drawer-box">
-                                    <div class="drawer-tray empty-tray">
-                                        <div class="drawer-front">
-                                            <span class="drawer-add-icon">+</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        {{end}}
-                    {{end}}
-                {{end}}
-            </div>
-        </div>
+        {{end}}
+      </ul>
     </div>
-
-    <!-- Drawer Create / Edit Modal -->
-    <div class="drawer-modal-backdrop" id="drawer-modal" hidden
-         data-title-create="{{T "drawer.new_drawer"}}" data-title-edit="{{T "drawer.edit_drawer"}}">
-        <div class="drawer-modal card" role="dialog" aria-modal="true">
-            <h3 id="drawer-modal-title" style="font-weight: 700; margin-bottom: 1rem;">{{T "drawer.edit_drawer"}}</h3>
-            <form id="drawer-modal-form" method="POST" action="/admin/drawers/new">
-                <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-                <input type="hidden" name="array_id" value="{{.CurrentLocation.ID}}">
-                <input type="hidden" name="row" id="drawer-form-row" value="">
-                <input type="hidden" name="col" id="drawer-form-col" value="">
-
-                <div class="form-group">
-                    <label class="form-label" for="drawer-form-name">{{T "drawer.name"}}</label>
-                    <input type="text" id="drawer-form-name" name="name" class="form-control" placeholder="e.g. Resistors A1">
-                </div>
-
-                <div class="form-group">
-                    <span class="form-label" id="drawer-form-color-label">{{T "drawer.color"}}</span>
-                    <div role="group" aria-labelledby="drawer-form-color-label" style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
-                        <input type="hidden" id="drawer-form-color" name="color" value="#8A94A6">
-                        {{range drawerColors}}<button type="button" class="drawer-swatch" style="background:{{.Hex}};" data-color="{{.Hex}}" onclick="setDrawerColor('{{.Hex}}')" aria-label="{{.Name}}" title="{{.Name}}" aria-pressed="{{if eq .Hex "#8A94A6"}}true{{else}}false{{end}}"></button>
-                        {{end}}
-                    </div>
-                </div>
-
-                <div class="form-group" id="drawer-form-location-group" hidden>
-                    <label class="form-label" for="drawer-form-parent">{{T "drawer.location"}}</label>
-                    <select id="drawer-form-parent" name="parent_id" class="form-control">
-                        <option value="{{.CurrentLocation.ID}}">{{.CurrentLocation.Name}} ({{T "drawer.current_array"}})</option>
-                        {{range .Locations}}
-                            {{if ne .ID $.CurrentLocation.ID}}
-                                <option value="{{.ID}}">{{.Name}}</option>
-                            {{end}}
-                        {{end}}
-                    </select>
-                    <p style="color: var(--color-text-muted); font-size: 0.8rem; margin-top: 0.35rem;">{{T "drawer.location_hint"}}</p>
-                </div>
-
-                <div style="display: flex; gap: 0.5rem; margin-top: 1.25rem;">
-                    <button type="submit" class="btn btn-primary" style="flex-grow: 1;">{{T "common.save"}}</button>
-                    <button type="button" class="btn btn-secondary" onclick="closeDrawerModal()">{{T "common.cancel"}}</button>
-                </div>
-            </form>
-        </div>
-    </div>
-    {{end}}
-
-    <!-- Sub-folders Section -->
-    {{if .IsAuthenticated}}
-    <div class="directory-section">
-        <h2 class="section-title">{{T "folder.folders"}}</h2>
-        <div class="folders-grid">
-            {{if not .ChildLocations}}
-                <div class="empty-state-card" style="grid-column: 1 / -1;">
-                    <p>{{T "folder.no_subfolders"}}</p>
-                </div>
-            {{else}}
-                {{range .ChildLocations}}
-                    <div class="folder-card dropzone {{if eq .LifecycleState "removed"}}lifecycle-removed{{else if eq .LifecycleState "archived"}}lifecycle-archived{{end}}"
-                         {{if $.IsAuthenticated}}draggable="true"{{end}}
-                         data-location-id="{{.ID}}"
-                         data-type="location">
-                        <div class="folder-card-main">
-                            <div class="folder-icon-wrapper">
-                                <svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 24 24" class="folder-icon">
-                                    <path d="M19.5 21a3 3 0 003-3v-4.5a3 3 0 00-3-3h-15a3 3 0 00-3 3V18a3 3 0 003 3h15zM1.5 10.146V6a3 3 0 013-3h5.379a3 3 0 012.122.879l1.242 1.242a3 3 0 002.122.879H19.5a3 3 0 013 3v2.146a4.487 4.487 0 00-3-1.146h-15a4.487 4.487 0 00-3 1.146z" />
-                                </svg>
-                            </div>
-                            <div class="folder-info">
-                                <a href="/{{.Slug}}" class="folder-name-link">{{.Name}}</a>
-                                <span class="folder-badge">{{if eq .LifecycleState "removed"}}{{T "folder.state.removed"}}{{else if eq .LifecycleState "archived"}}{{T "folder.state.archived"}}{{else}}{{T "folder.state.active"}}{{end}}</span>
-                            </div>
-                        </div>
-                        {{if $.IsAuthenticated}}
-                        <div class="actions-dropdown">
-                            <button class="btn-icon" onclick="toggleActionsDropdown(this, event)" aria-label="{{T "common.actions"}}">
-                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width:16px;height:16px;">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.75a.75.75 0 110-1.5.75.75 0 010 1.5zM12 12.75a.75.75 0 110-1.5.75.75 0 010 1.5zM12 18.75a.75.75 0 110-1.5.75.75 0 010 1.5z" />
-                                </svg>
-                            </button>
-                            <div class="actions-dropdown-menu">
-                                <a href="/admin/locations/edit/{{.ID}}" class="actions-dropdown-item">
-                                    {{T "folder.edit_folder"}}
-                                </a>
-                                {{if eq .LifecycleState "removed"}}
-                                    <form action="/admin/locations/restore/{{.ID}}" method="POST" style="margin:0;">
-                                        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                                        <button type="submit" class="actions-dropdown-item text-warning">{{T "folder.restore_folder"}}</button>
-                                    </form>
-                                    <form action="/admin/locations/delete/{{.ID}}" method="POST" style="margin:0;" onsubmit="return confirm('{{T "folder.confirm_delete_location"}}');">
-                                        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                                        <button type="submit" class="actions-dropdown-item text-danger">{{T "folder.delete_permanently"}}</button>
-                                    </form>
-                                {{else}}
-                                    <form action="/admin/locations/archive/{{.ID}}" method="POST" style="margin:0;">
-                                        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                                        <button type="submit" class="actions-dropdown-item text-warning">{{T "folder.archive_folder"}}</button>
-                                    </form>
-                                    <form action="/admin/locations/remove/{{.ID}}" method="POST" style="margin:0;">
-                                        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                                        <button type="submit" class="actions-dropdown-item text-danger">{{T "folder.remove_folder"}}</button>
-                                    </form>
-                                {{end}}
-                            </div>
-                        </div>
-                        {{end}}
-                    </div>
-                {{end}}
-            {{end}}
-        </div>
-    </div>
-    {{end}}
-
-    <!-- Assets / Items Section -->
-    {{if .IsAuthenticated}}
-    <div class="directory-section" style="margin-top: 3rem;">
-        <h2 class="section-title">{{T "folder.assets"}}</h2>
-        <div class="items-grid">
-            {{if not .Items}}
-                <div class="empty-state-card" style="grid-column: 1 / -1; padding: 3rem 2rem;">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width:48px;height:48px;color:var(--color-text-muted);margin-bottom:0.75rem;">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z" />
-                    </svg>
-                    <p style="color:var(--color-text-muted);font-weight:500;">{{T "folder.no_assets"}}</p>
-                </div>
-            {{else}}
-                {{range .Items}}
-                    <div class="item-card {{if eq .LifecycleState "removed"}}lifecycle-removed{{else if eq .LifecycleState "archived"}}lifecycle-archived{{end}}"
-                         {{if $.IsAuthenticated}}draggable="true"{{end}}
-                         data-item-id="{{.ID}}"
-                         data-type="item">
-                        <div class="item-card-image">
-                            {{if .ImagePath}}
-                                <img src="/uploads/{{.ImagePath}}" alt="{{.Name}}">
-                            {{else}}
-                                <div class="item-image-placeholder">
-                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V6.75zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
-                                    </svg>
-                                </div>
-                            {{end}}
-                        </div>
-                        <div class="item-card-body">
-                            <div class="item-card-header">
-                                <a href="/{{$.CurrentLocation.Slug}}/{{.ShortSlug}}" class="item-card-title">{{.Name}}</a>
-                                <span class="status-pill {{if eq .Status "In Use"}}in-use{{else if eq .Status "In Storage"}}in-storage{{else if eq .Status "Borrowed"}}borrowed{{else if eq .Status "Lost"}}lost{{else}}disposed{{end}}">{{.Status}}</span>
-                            </div>
-                            <p class="item-card-meta">
-                                <span>{{T "folder.qty"}}: <strong>{{.Quantity}}</strong></span>
-                                {{if .ModelNumber}}<span>&bull; {{T "items.model_prefix"}}: <strong>{{.ModelNumber}}</strong></span>{{end}}
-                            </p>
-                            {{if .Birthday.Valid}}
-                            <p class="item-card-meta"><span class="birthday-chip"><span class="birthday-chip__label">{{T "items.birthday"}}</span> <time datetime="{{.Birthday.String}}">{{.Birthday.String}}</time></span></p>
-                            {{end}}
-                            <div class="item-card-tags">
-                                {{range .Tags}}
-                                    <span class="tag-pill" style="background-color: {{.Color}}; color: {{inkFor .Color}};">{{.Name}}</span>
-                                {{end}}
-                            </div>
-                        </div>
-                        {{if $.IsAuthenticated}}
-                        <div class="actions-dropdown" style="position: absolute; top: 0.75rem; right: 0.75rem; z-index: 10;">
-                            <button class="btn-icon card-actions-btn" onclick="toggleActionsDropdown(this, event)" aria-label="{{T "common.actions"}}">
-                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width:16px;height:16px;">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.75a.75.75 0 110-1.5.75.75 0 010 1.5zM12 12.75a.75.75 0 110-1.5.75.75 0 010 1.5zM12 18.75a.75.75 0 110-1.5.75.75 0 010 1.5z" />
-                                </svg>
-                            </button>
-                            <div class="actions-dropdown-menu">
-                                <a href="/admin/items/edit/{{.ID}}" class="actions-dropdown-item">
-                                    {{T "folder.edit_asset"}}
-                                </a>
-                                <button type="button" class="actions-dropdown-item" onclick="openQRModal('{{.ShortSlug}}', '{{.Name}}')">
-                                    {{T "folder.show_qr"}}
-                                </button>
-                                {{if eq .LifecycleState "removed"}}
-                                    <form action="/admin/items/restore/{{.ID}}" method="POST" style="margin:0;">
-                                        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                                        <button type="submit" class="actions-dropdown-item text-warning">{{T "folder.restore_asset"}}</button>
-                                    </form>
-                                    <form action="/admin/items/delete/{{.ID}}" method="POST" style="margin:0;" onsubmit="return confirm('{{T "folder.confirm_delete_asset"}}');">
-                                        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                                        <button type="submit" class="actions-dropdown-item text-danger">{{T "folder.delete_permanently"}}</button>
-                                    </form>
-                                {{else}}
-                                    <form action="/admin/items/archive/{{.ID}}" method="POST" style="margin:0;">
-                                        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                                        <button type="submit" class="actions-dropdown-item text-warning">{{T "folder.archive_asset"}}</button>
-                                    </form>
-                                    <form action="/admin/items/remove/{{.ID}}" method="POST" style="margin:0;">
-                                        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                                        <button type="submit" class="actions-dropdown-item text-danger">{{T "folder.remove_asset"}}</button>
-                                    </form>
-                                {{end}}
-                            </div>
-                        </div>
-                        {{end}}
-                    </div>
-                {{end}}
-            {{end}}
-        </div>
-    </div>
-    {{end}}
+    <a class="btn primary" href="/admin/items/new?location_id={{$n.ID}}">{{template "icon-plus"}}{{T "location.add_item_here"}}</a>
+  </div>
 </div>
 
-<script>
-    function toggleShowRemoved(checkbox) {
-        const url = new URL(window.location.href);
-        if (checkbox.checked) {
-            url.searchParams.set("show_removed", "1");
-        } else {
-            url.searchParams.delete("show_removed");
-        }
-        window.location.href = url.toString();
-    }
-</script>
+<p class="status-line" id="loc-status" role="status" aria-live="polite"></p>
+
+{{if $n.IsArray}}
+<section class="section drawers" aria-labelledby="drawers-title">
+  <div class="section-head">
+    <h2 id="drawers-title">{{T "drawer.section_title"}}</h2>
+    <p class="help">{{if $v.DrawerCount}}{{T "drawer.hint"}}{{else}}{{T "drawer.hint_empty"}}{{end}}</p>
+  </div>
+  <p class="status-line grid-status" data-grid-status role="status" aria-live="polite"></p>
+  <div class="drawer-scroll">
+    <div class="drawer-grid {{$v.ColsClass}}" role="group" aria-label="{{TF "drawer.grid_label" $n.Name}}" data-drawer-grid data-array-id="{{$n.ID}}" data-rows="{{$n.GridRows}}" data-cols="{{$n.GridCols}}" data-label-empty="{{T "drawer.cell_empty"}}">
+      {{range $row := $v.Grid}}{{range $c := $row}}{{if $c.Drawer}}{{$d := $c.Drawer}}<button class="cell drawer" type="button" tabindex="-1" data-row="{{$c.Row}}" data-col="{{$c.Col}}" data-code="{{$c.Code}}" data-drawer-id="{{$d.ID}}" data-drawer-slug="{{$d.Slug}}" data-name="{{$d.Name}}" data-count="{{$d.Total}}" data-names="{{$c.Names}}" data-drawer-color="{{$d.Color}}" data-descendants="{{$d.DescendantIDs}}" data-drop-location="{{$d.ID}}" data-drop-accepts="item" data-drop-name="{{$d.Path}}" aria-haspopup="menu" aria-expanded="false" aria-label="{{$c.Code}}, {{$d.Name}}, {{if $d.Total}}{{Tn "locations.n_items" $d.Total}}{{else}}{{T "drawer.empty"}}{{end}}">
+        <span class="cell-top"><span class="cell-code">{{$c.Code}}</span>{{if $d.Color}}<span class="sw" data-color="{{$d.Color}}" aria-hidden="true"></span>{{end}}</span>
+        <span class="cell-name">{{$d.Name}}</span>
+        <span class="cell-count">{{if $d.Total}}{{Tn "locations.n_items" $d.Total}}{{else}}{{T "drawer.empty"}}{{end}}</span>
+      </button>{{else}}<button class="cell slot" type="button" tabindex="-1" data-row="{{$c.Row}}" data-col="{{$c.Col}}" data-code="{{$c.Code}}" aria-label="{{TF "drawer.cell_empty" $c.Code}}">
+        <span class="cell-top"><span class="cell-code">{{$c.Code}}</span></span>
+        <span class="cell-add">{{template "icon-plus"}}</span>
+      </button>{{end}}{{end}}{{end}}
+    </div>
+  </div>
+
+  <ul class="menu-list drawer-menu" id="drawer-menu" role="menu" aria-label="{{T "drawer.section_title"}}" hidden>
+    <li class="menu-note" role="none"><span class="dm-name" data-dm-name></span><span class="dm-count" data-dm-count></span><span class="dm-names" data-dm-names></span></li>
+    <li role="none"><a class="menu-item" role="menuitem" href="#" data-dm-open>{{template "icon-arrow-right"}}{{T "drawer.open"}}</a></li>
+    <li role="none"><button class="menu-item" type="button" role="menuitem" data-dm-edit>{{template "icon-pencil"}}{{T "drawer.edit"}}</button></li>
+    <li role="none"><button class="menu-item" type="button" role="menuitem" data-dm-move>{{template "icon-move"}}{{T "drawer.move"}}</button></li>
+    <li class="menu-sep" role="separator"></li>
+    <li role="none"><form method="post" action="" data-dm-remove-form><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><button class="menu-item" type="submit" role="menuitem" data-confirm="{{T "drawer.confirm_remove"}}">{{template "icon-trash-2"}}<span class="txt">{{T "common.remove"}}</span></button></form></li>
+  </ul>
+
+  <dialog class="dialog" id="drawer-dialog" aria-labelledby="drawer-dialog-title" data-title-new="{{T "drawer.dialog_new"}}" data-title-edit="{{T "drawer.dialog_edit"}}" data-default-name="{{T "drawer.default_name"}}">
+    <form method="post" action="/admin/drawers/new" data-drawer-form>
+      <div class="dialog-head"><h2 id="drawer-dialog-title">{{T "drawer.dialog_new"}}</h2><button class="x" type="button" data-dialog-close aria-label="{{T "common.close"}}">{{template "icon-close"}}</button></div>
+      <div class="dialog-body">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <input type="hidden" name="array_id" value="{{$n.ID}}">
+        <input type="hidden" name="row" value="">
+        <input type="hidden" name="col" value="">
+        <div class="field">
+          <label for="drawer-name">{{T "drawer.name"}}</label>
+          <input class="ctl" id="drawer-name" name="name" maxlength="120" autocomplete="off">
+          <p class="help" data-name-help>{{T "drawer.name_help"}}</p>
+        </div>
+        <div class="field">
+          <label for="drawer-color">{{T "drawer.color"}}</label>
+          <div class="color-pick"><span class="sw" data-color-preview aria-hidden="true"></span><div class="sel"><select class="ctl" id="drawer-color" name="color">
+            <option value="">{{T "drawer.color_none"}}</option>
+            {{range drawerColors}}<option value="{{.Hex}}">{{.Name}} · {{.Hex}}</option>{{end}}
+          </select>{{template "sel-chevron"}}</div></div>
+          <p class="help">{{T "drawer.color_help"}}</p>
+        </div>
+        <div class="field" data-drawer-place hidden>
+          <label for="drawer-parent">{{T "drawer.location"}}</label>
+          <div class="sel"><select class="ctl" id="drawer-parent" name="parent_id" disabled>
+            <option value="{{$n.ID}}">{{T "drawer.stays"}}</option>
+            {{range $v.Options}}{{if ne .ID $n.ID}}<option value="{{.ID}}">{{.Path}}{{if .Archived}} · {{T "lifecycle.archived"}}{{end}}</option>{{end}}{{end}}
+          </select>{{template "sel-chevron"}}</div>
+          <p class="help">{{T "drawer.location_hint"}}</p>
+        </div>
+      </div>
+      <div class="dialog-foot"><button class="btn ghost" type="button" data-dialog-close>{{T "common.cancel"}}</button><button class="btn primary" type="submit" data-drawer-submit data-label-new="{{T "drawer.add"}}" data-label-edit="{{T "common.save"}}">{{T "drawer.add"}}</button></div>
+    </form>
+  </dialog>
+</section>
+{{end}}
+
+{{if $v.Children}}
+<section class="section" aria-labelledby="subs-title">
+  <div class="section-head">
+    <h2 id="subs-title">{{T "location.sub_locations"}}</h2>
+    {{if not $removed}}<button class="btn secondary compact" type="button" data-loc-new data-parent="{{$n.ID}}">{{template "icon-plus"}}{{T "location.sub_location"}}</button>{{end}}
+  </div>
+  <div class="loc-cards">
+    {{range $v.Children}}{{$cr := eq .LifecycleState "removed"}}
+    <div class="loc-card{{if $cr}} is-removed{{else if eq .LifecycleState "archived"}} is-archived{{end}}"{{if not $cr}} data-drop-location="{{.ID}}" data-drop-accepts="item location" data-drop-name="{{.Path}}"{{end}}>
+      <a class="card" href="/{{.Slug}}"{{if not $cr}} data-drag-handle data-drag-kind="location" data-id="{{.ID}}" data-name="{{.Name}}" data-descendants="{{.DescendantIDs}}"{{end}}>
+        <span class="name">{{.Name}}</span>
+        <span class="card-tags">{{if .IsArray}}<span class="tag">{{TF "locations.grid_tag" .GridRows .GridCols}}</span>{{end}}{{if and $n.IsArray (not .IsDrawer) .Color}}<span class="tag">{{T "drawer.no_cell"}}</span>{{end}}{{template "lifecycle" .LifecycleState}}</span>
+        <span class="data">{{Tn "locations.n_items" .Total}}{{if .Children}} · {{Tn "locations.sub_n" (len .Children)}}{{end}}</span>
+      </a>
+      <div class="menu">
+        <button class="btn ghost icon-only compact" type="button" data-menu aria-haspopup="menu" aria-expanded="false" aria-label="{{TF "locations.actions_for" .Name}}">{{template "icon-ellipsis"}}</button>
+        <ul class="menu-list" role="menu" hidden>
+          {{if $cr}}
+          <li role="none"><form method="post" action="/admin/locations/restore/{{.ID}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="next" value="{{$v.Next}}?show_removed=1"><button class="menu-item" type="submit" role="menuitem">{{template "icon-archive-restore"}}{{T "common.restore"}}</button></form></li>
+          <li class="menu-sep" role="separator"></li>
+          <li role="none"><form method="post" action="/admin/locations/permanent-delete/{{.ID}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="next" value="{{$v.Next}}?show_removed=1"><button class="menu-item danger" type="submit" role="menuitem" data-confirm="{{T "locations.confirm_delete"}}">{{template "icon-trash-2"}}<span class="txt">{{T "common.delete_forever"}}</span></button></form></li>
+          {{else}}
+          <li role="none"><button class="menu-item" type="button" role="menuitem" data-loc-edit data-id="{{.ID}}" data-name="{{.Name}}" data-parent="{{.ParentIDValue}}" data-description="{{.Description}}" data-rows="{{.GridRows}}" data-cols="{{.GridCols}}" data-slug="{{.Slug}}" data-descendants="{{.DescendantIDs}}">{{template "icon-pencil"}}{{T "locations.edit"}}</button></li>
+          <li role="none"><button class="menu-item" type="button" role="menuitem" data-loc-new data-parent="{{.ID}}">{{template "icon-plus"}}{{T "locations.add_sub"}}</button></li>
+          <li role="none"><button class="menu-item" type="button" role="menuitem" data-loc-move data-id="{{.ID}}" data-name="{{.Name}}" data-parent="{{.ParentIDValue}}">{{template "icon-folder-input"}}{{T "locations.move_to"}}</button></li>
+          {{if and $n.IsArray (eq .LifecycleState "active")}}<li role="none"><button class="menu-item" type="button" role="menuitem" data-place-drawer data-id="{{.ID}}" data-name="{{.Name}}">{{template "icon-move"}}{{T "drawer.place"}}</button></li>{{end}}
+          <li class="menu-sep" role="separator"></li>
+          {{if eq .LifecycleState "archived"}}
+          <li role="none"><form method="post" action="/admin/locations/restore/{{.ID}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="next" value="{{$v.Next}}"><button class="menu-item" type="submit" role="menuitem">{{template "icon-archive-restore"}}{{T "common.restore"}}</button></form></li>
+          {{else}}
+          <li role="none"><form method="post" action="/admin/locations/archive/{{.ID}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="next" value="{{$v.Next}}"><button class="menu-item" type="submit" role="menuitem">{{template "icon-archive"}}{{T "common.archive"}}</button></form></li>
+          {{end}}
+          <li role="none"><form method="post" action="/admin/locations/remove/{{.ID}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="next" value="{{$v.Next}}"><button class="menu-item" type="submit" role="menuitem">{{template "icon-trash-2"}}{{T "common.remove"}}</button></form></li>
+          {{end}}
+        </ul>
+      </div>
+    </div>
+    {{end}}
+  </div>
+</section>
+{{end}}
+
+<section class="section" aria-labelledby="items-title">
+  <div class="section-head">
+    <h2 id="items-title">{{T "location.items"}}</h2>
+    <div class="row items-tools">
+      <form method="get" action="/{{$n.Slug}}">
+        <label class="check"><input type="checkbox" name="show_removed" value="1" data-autosubmit{{if $v.ShowRemoved}} checked{{end}}>{{template "check-box"}}{{T "common.show_removed"}}</label>
+        <noscript><button class="btn ghost compact" type="submit">{{T "common.filter"}}</button></noscript>
+      </form>
+      <p class="data" data-item-count data-n="{{$v.ItemCount}}">{{Tn "locations.n_items" $v.ItemCount}}</p>
+    </div>
+  </div>
+  {{if $v.Items}}
+  <div class="tw items-tw">
+    <div class="card tcard">
+      <table class="loc-items">
+        <thead><tr>
+          <th class="pick"><label class="check"><input type="checkbox" data-select-all="items" aria-label="{{T "location.select_all"}}">{{template "check-box"}}</label></th>
+          <th>{{T "location.col_name"}}</th>
+          <th>{{T "location.col_status"}}</th>
+          <th class="num">{{T "location.col_qty"}}</th>
+          <th class="tags-col">{{T "location.col_tags"}}</th>
+          <th class="actions"><span class="visually-hidden">{{T "common.actions"}}</span></th>
+        </tr></thead>
+        <tbody>
+          {{range $v.Items}}{{$ir := eq .LifecycleState "removed"}}
+          <tr class="{{if $ir}}is-removed{{else if eq .LifecycleState "archived"}}is-archived{{end}}" data-item-id="{{.ID}}" data-name="{{.Name}}"{{if not $ir}} data-drag-handle data-drag-kind="item" data-id="{{.ID}}"{{end}}>
+            <td class="pick" data-label="{{T "location.select"}}">{{if not $ir}}<label class="check"><input type="checkbox" data-select="items" value="{{.ID}}" aria-label="{{TF "location.select_one" .Name}}">{{template "check-box"}}</label>{{end}}</td>
+            <td class="name" data-label="{{T "location.col_name"}}">
+              <div class="item-name">
+                {{if .ImagePath}}<img class="thumb" src="/uploads/{{.ImagePath}}" alt="" loading="lazy" width="40" height="40">{{end}}
+                <div class="item-text">
+                  <a href="{{if .ShortSlug}}/{{$n.Slug}}/{{.ShortSlug}}{{else}}/admin/items/edit/{{.ID}}{{end}}">{{.Name}}</a>
+                  {{if or .ModelNumber .Birthday.Valid}}<p class="data">{{with .ModelNumber}}{{T "location.model"}} {{.}}{{end}}{{if and .ModelNumber .Birthday.Valid}} · {{end}}{{if .Birthday.Valid}}{{T "location.since"}} <time datetime="{{.Birthday.String}}">{{.Birthday.String}}</time>{{end}}</p>{{end}}
+                </div>
+              </div>
+            </td>
+            <td class="st-col" data-label="{{T "location.col_status"}}"><span class="row">{{template "status" .Status}}{{template "lifecycle" .LifecycleState}}</span></td>
+            <td class="num" data-label="{{T "location.col_qty"}}">{{.Quantity}}</td>
+            <td class="tags-col" data-label="{{T "location.col_tags"}}">{{if .Tags}}<div class="chips">{{range .Tags}}{{template "tag-link" .}}{{end}}</div>{{end}}</td>
+            <td class="actions" data-label="{{T "common.actions"}}">
+              <div class="menu">
+                <button class="btn ghost icon-only compact" type="button" data-menu aria-haspopup="menu" aria-expanded="false" aria-label="{{TF "location.item_actions" .Name}}">{{template "icon-ellipsis"}}</button>
+                <ul class="menu-list" role="menu" hidden>
+                  {{if $ir}}
+                  <li role="none"><form method="post" action="/admin/items/restore/{{.ID}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="next" value="{{$v.Next}}?show_removed=1"><button class="menu-item" type="submit" role="menuitem">{{template "icon-archive-restore"}}{{T "common.restore"}}</button></form></li>
+                  <li class="menu-sep" role="separator"></li>
+                  <li role="none"><form method="post" action="/admin/items/permanent-delete/{{.ID}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="next" value="{{$v.Next}}?show_removed=1"><button class="menu-item danger" type="submit" role="menuitem" data-confirm="{{T "location.confirm_delete_item"}}">{{template "icon-trash-2"}}<span class="txt">{{T "common.delete_forever"}}</span></button></form></li>
+                  {{else}}
+                  <li role="none"><a class="menu-item" role="menuitem" href="/admin/items/edit/{{.ID}}">{{template "icon-pencil"}}{{T "common.edit"}}</a></li>
+                  <li role="none"><button class="menu-item" type="button" role="menuitem" data-move-items="{{.ID}}" data-move-current="{{$n.ID}}">{{template "icon-folder-input"}}{{T "locations.move_to"}}</button></li>
+                  {{if .ShortSlug}}<li role="none"><button class="menu-item" type="button" role="menuitem" data-qr="{{.ShortSlug}}" data-qr-name="{{.Name}}">{{template "icon-qr-code"}}{{T "location.show_qr"}}</button></li>{{end}}
+                  {{if $.LabelPrinting}}<li role="none"><button class="menu-item" type="button" role="menuitem" data-print-items="{{.ID}}">{{template "icon-printer"}}{{T "location.print_label"}}</button></li>{{end}}
+                  <li class="menu-sep" role="separator"></li>
+                  {{if eq .LifecycleState "archived"}}
+                  <li role="none"><form method="post" action="/admin/items/restore/{{.ID}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="next" value="{{$v.Next}}"><button class="menu-item" type="submit" role="menuitem">{{template "icon-archive-restore"}}{{T "common.restore"}}</button></form></li>
+                  {{else}}
+                  <li role="none"><form method="post" action="/admin/items/archive/{{.ID}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="next" value="{{$v.Next}}"><button class="menu-item" type="submit" role="menuitem">{{template "icon-archive"}}{{T "common.archive"}}</button></form></li>
+                  {{end}}
+                  <li role="none"><form method="post" action="/admin/items/remove/{{.ID}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="next" value="{{$v.Next}}"><button class="menu-item" type="submit" role="menuitem">{{template "icon-trash-2"}}{{T "common.remove"}}</button></form></li>
+                  {{end}}
+                </ul>
+              </div>
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="bulkbar" data-bulkbar="items" hidden>
+    <p class="msg" data-bulk-count></p>
+    <div class="row">
+      <button class="btn primary compact" type="button" data-move-items="selection:items" data-move-current="{{$n.ID}}">{{template "icon-folder-input"}}{{T "locations.move_to"}}</button>
+      {{if .LabelPrinting}}<button class="btn secondary compact" type="button" data-print-items="selection:items">{{template "icon-printer"}}{{T "location.print_labels"}}</button>{{end}}
+      <button class="btn ghost compact" type="button" data-bulk-clear>{{T "common.clear"}}</button>
+    </div>
+  </div>
+  {{else}}
+  <div class="empty">
+    <p>{{T "location.items_empty"}}{{if $v.HiddenCount}} {{Tn "location.items_hidden" $v.HiddenCount}}{{end}}</p>
+    {{if not $removed}}<a class="btn primary" href="/admin/items/new?location_id={{$n.ID}}">{{template "icon-plus"}}{{T "location.add_item_here"}}</a>{{end}}
+  </div>
+  {{end}}
+</section>
+
+{{template "loc-dialog" (dict "Options" $v.Options "Next" $v.Next "CSRF" .CSRFToken "Max" $v.MaxGrid)}}
+{{end}}
+
+{{/* The location dialog (the same markup as in locations.html; locations.js fills it). */}}
+{{define "loc-dialog"}}
+<dialog class="dialog loc-dialog" id="loc-dialog" aria-labelledby="loc-dialog-title" data-title-new="{{T "locations.dialog_new"}}" data-title-sub="{{T "locations.dialog_sub"}}" data-title-edit="{{T "locations.dialog_edit"}}" data-submit-new="{{T "locations.create"}}" data-submit-edit="{{T "common.save"}}">
+  <form method="post" action="/admin/locations/new" data-loc-form>
+    <div class="dialog-head"><h2 id="loc-dialog-title">{{T "locations.dialog_new"}}</h2><button class="x" type="button" data-dialog-close aria-label="{{T "common.close"}}">{{template "icon-close"}}</button></div>
+    <div class="dialog-body">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <input type="hidden" name="next" value="{{.Next}}">
+      <div class="field">
+        <label for="loc-name">{{T "locations.name"}}</label>
+        <input class="ctl" id="loc-name" name="name" required maxlength="120" autocomplete="off" placeholder="{{T "locations.name_placeholder"}}">
+        <p class="help" data-name-lock hidden>{{T "locations.default_name_lock"}}</p>
+      </div>
+      <div class="field">
+        <label for="loc-parent">{{T "locations.inside"}}</label>
+        <div class="sel"><select class="ctl" id="loc-parent" name="parent_id">
+          <option value="">{{T "locations.top_level"}}</option>
+          {{range .Options}}<option value="{{.ID}}">{{.Path}}{{if .Archived}} · {{T "lifecycle.archived"}}{{end}}</option>{{end}}
+        </select>{{template "sel-chevron"}}</div>
+        <p class="help" data-parent-lock hidden>{{T "locations.default_parent_lock"}}</p>
+      </div>
+      <div class="field">
+        <label for="loc-desc">{{T "common.description"}}</label>
+        <textarea class="ctl" id="loc-desc" name="description" rows="3" placeholder="{{T "locations.description_placeholder"}}"></textarea>
+      </div>
+      <div class="grid-block">
+        <label class="check"><input type="checkbox" name="is_array" value="1" data-grid-toggle>{{template "check-box"}}{{T "locations.drawer_grid"}}</label>
+        <div class="grid-fields" data-grid-fields hidden>
+          <div class="two">
+            <div class="field"><label for="loc-rows">{{T "locations.grid_rows"}}</label><input class="ctl mono" type="number" id="loc-rows" name="grid_rows" min="1" max="{{.Max}}" value="4" inputmode="numeric"></div>
+            <div class="field"><label for="loc-cols">{{T "locations.grid_cols"}}</label><input class="ctl mono" type="number" id="loc-cols" name="grid_cols" min="1" max="{{.Max}}" value="4" inputmode="numeric"></div>
+          </div>
+          <p class="help">{{TF "locations.grid_help" .Max .Max}}</p>
+        </div>
+      </div>
+      <p class="help" data-web-address hidden>{{T "locations.web_address"}} <code data-web-slug></code>. {{T "locations.web_address_note"}}</p>
+    </div>
+    <div class="dialog-foot"><button class="btn ghost" type="button" data-dialog-close>{{T "common.cancel"}}</button><button class="btn primary" type="submit" data-loc-submit>{{T "locations.create"}}</button></div>
+  </form>
+</dialog>
 {{end}}

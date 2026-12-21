@@ -1,0 +1,43 @@
+/* Tags page (/admin/tags): the create row, the table, the edit dialog.
+   locations-tags.md §3.c. Kit variables only. */
+
+.data { margin: 0; font: 400 12px/1.4 var(--lucio-font-mono); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: var(--fg-muted); }
+
+.tag-filter { margin-bottom: var(--lucio-space-4); }
+.tag-filter form { display: flex; align-items: center; gap: var(--lucio-space-3); }
+
+/* one card: the create row on top, the table under it */
+.tag-card { padding: 0; overflow: visible; }
+.tag-create {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.5fr) auto; align-items: center; gap: var(--lucio-space-3);
+  padding: var(--lucio-space-3) var(--lucio-space-4); border-bottom: 1px solid var(--border-strong);
+}
+.tag-card .tcard { border: 0; border-radius: 0; background: transparent; overflow: visible; }
+.tag-table td.name .row { flex-wrap: wrap; gap: var(--lucio-space-1) var(--lucio-space-2); }
+.tag-table td.num a { color: var(--fg); text-decoration: none; }
+.tag-table td.num a:hover { text-decoration: underline; text-decoration-color: var(--accent-fg); text-underline-offset: 3px; }
+.tag-table td.dim { overflow-wrap: anywhere; }
+.tag-empty { border: 0; border-radius: 0; }
+
+/* colour picker of the edit dialog: the 8px swatch beside the select */
+.color-pick { display: flex; align-items: center; gap: var(--lucio-space-3); }
+.color-pick .sel { flex: 1; }
+.color-pick .sw { display: inline-block; width: 8px; height: 8px; flex: none; background: var(--sw, transparent); outline: 1px solid var(--border-strong); outline-offset: -1px; }
+
+@media (max-width: 767px) {
+  .tag-create { grid-template-columns: 1fr; }
+  .tag-create .btn { width: 100%; }
+}
+@container (max-width: 480px) {
+  .tag-card .tcard tbody { padding: var(--lucio-space-3); }
+  .tag-table tbody tr { position: relative; padding-right: calc(var(--lucio-space-2) + 40px); }
+  .tag-table td.actions { position: absolute; right: var(--lucio-space-1); top: var(--lucio-space-1); left: auto; width: 40px; min-width: 0; padding: 0; display: block; }
+  .tag-table td.actions::before { content: none; }
+  .tag-table td.actions .btn.icon-only.compact { width: 40px; height: 40px; }
+  .tag-table td.dim:empty { display: none; }
+  .tag-table td.name { padding-right: 44px; }
+  .tag-table td.name .row { flex-wrap: wrap; }
+}
+
+/* "Delete forever?" with its countdown stays on one line. */
+.menu-list { min-width: 208px; }

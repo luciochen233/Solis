@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"fmt"
 	"time"
-
 )
 
 type Location struct {
@@ -324,4 +323,3 @@ func (d *DB) MoveLocationParent(uid, locID, newParentID int64) error {
 	}
 	return oneRow(res)
 }
-

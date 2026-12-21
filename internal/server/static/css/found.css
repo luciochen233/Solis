@@ -1,0 +1,56 @@
+/* The finder's page (item_public.html): what a stranger sees after scanning a label.
+   One column of at most 34rem, phone first; kit variables only. The page's one light is
+   the kit's shaft (dark theme) and the one primary button of the current step. */
+
+/* ---- topbar: the language switch (a quiet two-segment control, no accent fill) */
+.lang-switch { display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--border-strong); border-radius: var(--lucio-radius-sm); }
+.lang-switch a {
+  padding: 2px var(--lucio-space-2); border-radius: 2px;
+  font-size: 14px; line-height: 1.5; color: var(--fg-muted); text-decoration: none;
+  transition: background-color var(--lucio-motion-fast) var(--lucio-ease-standard), color var(--lucio-motion-fast) var(--lucio-ease-standard);
+}
+.lang-switch a:hover { color: var(--fg); background: var(--hover-wash); }
+.lang-switch a[aria-current="true"] { color: var(--fg); background: var(--accent-wash); font-weight: 500; }
+
+/* ---- the column */
+.finder { max-width: 34rem; margin: 0 auto; display: grid; gap: var(--lucio-space-6); padding-top: var(--lucio-space-4); }
+@media (max-width: 767px) { .finder { gap: var(--lucio-space-5); padding-top: 0; } }
+
+/* ---- who it belongs to */
+.finder-id { display: grid; gap: var(--lucio-space-3); }
+.finder-id .eyebrow { margin: 0; }
+.finder-name { overflow-wrap: anywhere; hyphens: auto; }
+.finder-missing { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--lucio-space-2); }
+.finder-missing .pill { flex: none; }
+.finder-facts { margin-top: var(--lucio-space-1); }
+.finder-note { display: grid; gap: var(--lucio-space-1); margin-top: var(--lucio-space-2); padding: var(--lucio-space-1) 0 var(--lucio-space-1) var(--lucio-space-4); border-left: 2px solid var(--border-strong); }
+.finder-note p { white-space: pre-line; overflow-wrap: anywhere; }
+
+/* ---- the card with the one action */
+.finder-act { display: grid; gap: var(--lucio-space-4); }
+.finder-act > p { color: var(--fg-muted); }
+.finder-act form { margin-top: var(--lucio-space-1); }
+.finder-act .btn.primary { height: 48px; }
+.finder-contact { border: 0; padding: 0; margin: 0; min-width: 0; }
+.finder-contact > legend { padding: 0; margin-bottom: var(--lucio-space-2); }
+.finder-locate .btn svg.i { width: 16px; height: 16px; }
+.finder-locate .status-line:empty { display: none; }
+
+/* Honeypot: off-screen, never display:none (some bots skip hidden fields). */
+.found-trap { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }
+
+/* The thanks title takes focus after a post (found.js); the alert shows it, not a ring. */
+.alert .a-title[tabindex="-1"]:focus { outline: none; }
+
+/* ---- the owner's own contact, then the small print */
+.finder-direct { display: grid; gap: var(--lucio-space-1); }
+.finder-direct-label { color: var(--fg-muted); }
+.finder-direct-value { font-weight: 500; overflow-wrap: anywhere; }
+.finder-privacy { display: block; }
+.finder-foot { margin: 0; padding-top: var(--lucio-space-4); border-top: 1px solid var(--border); font-size: 14px; }
+.finder-foot a { color: var(--fg-muted); text-decoration-color: var(--border-strong); }
+.finder-foot a:hover { color: var(--fg); }
+
+/* A very long name steps down a size so the one button stays near the fold. */
+.finder-name.is-long { font-size: 28px; line-height: 1.2; letter-spacing: -0.01em; }
+@media (max-width: 639px) { .finder-name.is-long { font-size: 24px; } }

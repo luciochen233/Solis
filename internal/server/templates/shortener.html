@@ -1,208 +1,161 @@
 {{define "title"}}{{T "app.title.shortlinks"}}{{end}}
 
-{{define "content"}}
-<div class="page-header">
-    <div class="page-title">
-        <h1>{{T "shortener.title"}}</h1>
-        <p>{{T "shortener.subtitle"}}</p>
-    </div>
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/shortlinks.css"}}">{{end}}
+{{define "scripts"}}<script src="{{asset "js/shortlinks.js"}}" defer></script>{{end}}
+
+{{define "content"}}{{$v := .View}}
+<div class="page-head">
+  <div>
+    <h1>{{T "shortener.title"}}</h1>
+    <p class="lede">{{T "shortener.subtitle"}}</p>
+  </div>
+  <div class="actions">
+    <button class="btn primary" type="button" data-link-new>{{template "icon-plus"}}{{T "shortener.new"}}</button>
+  </div>
 </div>
-<form action="/admin/shortener" method="GET" class="filter-bar" style="margin-bottom: 1.5rem; justify-content: flex-end;">
-    {{if .EditingLink}}
-        <input type="hidden" name="edit" value="{{.EditingLink.ID}}">
-    {{end}}
-    <label style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.9rem; font-weight: 500; cursor: pointer; white-space: nowrap;">
-        <input type="checkbox" name="show_removed" value="1" {{if .ShowRemoved}}checked{{end}} onchange="this.form.submit()">
-        {{T "shortener.show_removed"}}
-    </label>
+
+{{if $v.All}}
+<form class="filter-bar links-filter" method="get" action="/admin/shortener">
+  <div class="seg" role="radiogroup" aria-label="{{T "shortener.kind_label"}}" data-link-filter hidden>
+    <button type="button" role="radio" aria-checked="true" data-value="all">{{T "shortener.kind.all"}} <span class="count">{{$v.All}}</span></button>
+    <button type="button" role="radio" aria-checked="false" data-value="item">{{T "shortener.kind.item"}} <span class="count">{{$v.Items}}</span></button>
+    <button type="button" role="radio" aria-checked="false" data-value="redirect">{{T "shortener.kind.redirect"}} <span class="count">{{$v.Redirects}}</span></button>
+  </div>
+  <label class="check"><input type="checkbox" name="show_removed" value="1" data-autosubmit{{if .ShowRemoved}} checked{{end}}>{{template "check-box"}}{{T "shortener.show_removed"}}</label>
+  <noscript><button class="btn compact secondary" type="submit">{{T "shortener.apply"}}</button></noscript>
 </form>
 
-<div class="detail-grid">
-    <!-- Left Column: Links List -->
-    <div class="detail-main">
-        <div class="card" style="padding: 0;">
-            <div class="data-table-wrapper">
-                <table class="data-table data-table--responsive">
-                    <thead>
-                        <tr>
-                            <th>{{T "shortener.col.slug"}}</th>
-                            <th>{{T "shortener.col.target_url"}}</th>
-                            <th>{{T "shortener.col.link_type"}}</th>
-                            <th style="width: 80px; text-align: center;">{{T "shortener.col.clicks"}}</th>
-                            <th style="width: 120px; text-align: right;">{{T "common.actions"}}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {{if .Links}}
-                            {{range .Links}}
-                                <tr class="{{if eq .LifecycleState "removed"}}lifecycle-removed{{else if eq .LifecycleState "archived"}}lifecycle-archived{{end}}">
-                                    <td data-label="{{T "shortener.col.slug"}}">
-                                        <div style="display: flex; flex-direction: column; gap: 0.15rem;">
-                                            <div style="display: flex; align-items: center; gap: 0.35rem;">
-                                                <a href="/s/{{.Slug}}" target="_blank" style="font-weight: 700; color: var(--color-brand-primary); text-decoration: none;">
-                                                    /s/{{.Slug}}
-                                                </a>
-                                                {{if eq .LifecycleState "archived"}}
-                                                    <span class="status-pill archived" style="font-size: 0.7rem; padding: 0.1rem 0.4rem;">{{T "common.archived"}}</span>
-                                                {{end}}
-                                            </div>
-                                            <!-- QR code link quick view in printer sheet -->
-                                            <a href="javascript:void(0)" onclick="openQRModal('{{.Slug}}', '{{.Slug}}')" style="font-size: 0.75rem; color: var(--color-text-muted); text-decoration: underline; cursor: pointer;">
-                                                {{T "shortener.view_qr"}}
-                                            </a>
-                                        </div>
-                                    </td>
-                                    <td data-label="{{T "shortener.col.target_url"}}">
-                                        <div style="max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 0.85rem;" title="{{.URL}}">
-                                            {{.URL}}
-                                        </div>
-                                    </td>
-                                    <td data-label="{{T "shortener.col.link_type"}}">
-                                        {{if .ItemID.Valid}}
-                                            <span style="font-size: 0.8rem; font-weight: 600; color:var(--color-success); background-color:var(--color-success-bg); padding: 0.2rem 0.5rem; border-radius: var(--radius-sm);">
-                                                {{T "shortener.asset_link"}} #{{.ItemID.Int64}}
-                                            </span>
-                                        {{else}}
-                                            <span style="font-size: 0.8rem; font-weight: 600; color:var(--color-info); background-color:var(--color-info-bg); padding: 0.2rem 0.5rem; border-radius: var(--radius-sm);">
-                                                {{T "shortener.manual_redirect"}}
-                                            </span>
-                                        {{end}}
-                                    </td>
-                                    <td data-label="{{T "shortener.col.clicks"}}" style="text-align: center; font-weight: 600; font-size: 0.95rem; color: var(--color-text-muted);">
-                                        {{.Clicks}}
-                                    </td>
-                                    <td data-label="{{T "common.actions"}}" class="actions-cell" style="text-align: right;">
-                                        {{if .ItemID.Valid}}
-                                            <!-- Asset link modifications are handled through items CRUD -->
-                                            <span style="color: var(--color-text-muted); font-size: 0.85rem;">{{T "shortener.managed_by_asset"}}</span>
-                                        {{else if eq .LifecycleState "removed"}}
-                                            <!-- Soft removed manual redirects -->
-                                            <div style="display: inline-flex; gap: 0.5rem; align-items: center;">
-                                                <form action="/admin/shortener/restore/{{.ID}}" method="POST" style="margin: 0;">
-                                                    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                                                    <button type="submit" class="btn btn-secondary" style="padding: 0.35rem 0.65rem; font-size: 0.8rem; border-color: var(--color-success); color: var(--color-success);">
-                                                        {{T "common.restore"}}
-                                                    </button>
-                                                </form>
-                                                <form action="/admin/shortener/permanent-delete/{{.ID}}" method="POST" onsubmit="return confirm('{{T "shortener.confirm_delete"}}')" style="margin: 0;">
-                                                    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                                                    <button type="submit" class="btn btn-danger" style="padding: 0.35rem 0.65rem; font-size: 0.8rem;">
-                                                        {{T "common.delete_forever"}}
-                                                    </button>
-                                                </form>
-                                            </div>
-                                        {{else}}
-                                            <!-- Active / Archived manual redirects -->
-                                            <div style="display: inline-flex; gap: 0.5rem; align-items: center;">
-                                                {{if ne .LifecycleState "archived"}}
-                                                    <a href="/admin/shortener?edit={{.ID}}&show_removed={{if $.ShowRemoved}}1{{else}}0{{end}}" class="btn btn-secondary" style="padding: 0.35rem 0.65rem; font-size: 0.8rem;">
-                                                        {{T "common.edit"}}
-                                                    </a>
-                                                {{end}}
-
-                                                <div class="actions-dropdown">
-                                                    <button class="btn btn-danger" onclick="toggleActionsDropdown(this, event)" style="padding: 0.35rem 0.65rem; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 0.25rem;">
-                                                        {{T "common.delete"}} <span style="font-size: 0.65rem;">&#9660;</span>
-                                                    </button>
-                                                    <div class="actions-dropdown-menu">
-                                                        <form action="/admin/shortener/remove/{{.ID}}" method="POST" style="margin: 0;">
-                                                            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                                                            <button type="submit" class="actions-dropdown-item text-danger">
-                                                                &#128465; {{T "common.remove"}}
-                                                            </button>
-                                                        </form>
-                                                        {{if ne .LifecycleState "archived"}}
-                                                            <form action="/admin/shortener/archive/{{.ID}}" method="POST" style="margin: 0;">
-                                                                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                                                                <button type="submit" class="actions-dropdown-item text-warning">
-                                                                    &#128230; {{T "common.archive"}}
-                                                                </button>
-                                                            </form>
-                                                        {{end}}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        {{end}}
-                                    </td>
-                                </tr>
-                            {{end}}
-                        {{else}}
-                            <tr>
-                                <td colspan="5" style="text-align: center; color: var(--color-text-muted); padding: 3rem 1rem;">
-                                    {{T "shortener.empty"}}
-                                </td>
-                            </tr>
-                        {{end}}
-                    </tbody>
-                </table>
+<div class="tw">
+  <div class="card tcard">
+    <table class="links-table">
+      <thead>
+        <tr>
+          <th scope="col">{{T "shortener.col.slug"}}</th>
+          <th scope="col">{{T "shortener.col.goes_to"}}</th>
+          <th scope="col">{{T "shortener.col.state"}}</th>
+          <th scope="col" class="num"><span data-tip="{{T "shortener.clicks_help"}}">{{T "shortener.col.clicks"}}</span></th>
+          <th scope="col" class="actions"><span class="visually-hidden">{{T "shortener.col.actions"}}</span></th>
+        </tr>
+      </thead>
+      <tbody>
+      {{range $v.Rows}}
+        <tr data-kind="{{.Kind}}" data-state="{{.State}}" data-id="{{.ID}}" data-slug="{{.Slug}}" data-url="{{.URL}}"{{if eq .State "removed"}} class="is-removed"{{else if eq .State "archived"}} class="is-archived"{{end}}>
+          <td class="name slug-cell" data-label="{{T "shortener.col.slug"}}">
+            <span class="slug-line">
+              {{- if eq .State "removed"}}<span class="mono slug">s/{{.Slug}}</span>
+              {{- else}}<a class="mono slug" href="/s/{{.Slug}}" target="_blank" rel="noopener">s/{{.Slug}}</a>
+              <button class="btn ghost compact icon-only" type="button" data-copy="{{$v.ShortBase}}/s/{{.Slug}}" aria-label="{{TF "shortener.copy_aria" (print "s/" .Slug)}}">{{template "icon-links-copy"}}</button>
+              <button class="btn ghost compact icon-only" type="button" data-qr="{{.Slug}}" data-qr-name="{{.QRName}}" aria-label="{{TF "shortener.qr_aria" (print "s/" .Slug)}}">{{template "icon-qr-code"}}</button>
+              {{- end}}
+            </span>
+          </td>
+          <td class="goes-to" data-label="{{T "shortener.col.goes_to"}}">
+            {{- if .IsRedirect}}
+            <span class="target"><span class="tag">{{T "shortener.tag.redirect"}}</span><span class="mono url" title="{{.URL}}">{{.URL}}</span></span>
+            {{- else}}
+            <span class="target"><span class="tag">{{T "shortener.tag.item"}}</span>{{if and .ItemName (ne .ItemState "removed")}}<a class="item-name" href="{{.URL}}">{{.ItemName}}</a>{{else if .ItemName}}<span class="item-name">{{.ItemName}}</span>{{else}}<span class="mono url">{{.URL}}</span>{{end}}{{if .ItemPlace}}<span class="place">{{.ItemPlace}}</span>{{end}}</span>
+            {{- end}}
+          </td>
+          <td data-label="{{T "shortener.col.state"}}">
+            {{- if .ItemState}}<span class="word s-neutral"><span class="dot{{if eq .ItemState "removed"}} ring{{end}}"></span>{{T (print "shortener.item_state." .ItemState)}}</span>
+            {{- else if eq .State "active"}}<span class="word s-success"><span class="dot"></span>{{T "shortener.state.active"}}</span>
+            {{- else if eq .State "archived"}}<span class="word s-neutral"><span class="dot"></span>{{T "shortener.state.archived"}}</span>
+            {{- else}}<span class="word s-neutral"><span class="dot ring"></span>{{T "shortener.state.removed"}}</span>{{end -}}
+          </td>
+          <td class="num" data-label="{{T "shortener.col.clicks"}}">{{.Clicks}}</td>
+          <td class="actions" data-label="{{T "shortener.col.actions"}}">
+            {{- if and .IsRedirect (eq .State "removed")}}
+            <span class="row-buttons">
+              <form method="post" action="/admin/shortener/restore/{{.ID}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="btn secondary compact" type="submit">{{template "icon-archive-restore"}}{{T "shortener.restore"}}</button></form>
+              <form method="post" action="/admin/shortener/permanent-delete/{{.ID}}" data-confirm="{{T "shortener.confirm_delete"}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="btn danger compact" type="submit">{{template "icon-trash-2"}}{{T "shortener.delete_forever"}}</button></form>
+            </span>
+            {{- else}}
+            <div class="menu">
+              <button class="btn ghost compact icon-only" type="button" data-menu aria-haspopup="true" aria-expanded="false" aria-label="{{TF "shortener.more" (print "s/" .Slug)}}">{{template "icon-ellipsis"}}</button>
+              <ul class="menu-list" role="menu" hidden>
+              {{- if .IsRedirect}}
+                <li role="none"><button class="menu-item" type="button" role="menuitem" data-link-edit>{{template "icon-pencil"}}{{T "shortener.edit"}}</button></li>
+                {{- if eq .State "archived"}}
+                <li role="none"><form method="post" action="/admin/shortener/restore/{{.ID}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="menu-item" type="submit" role="menuitem">{{template "icon-archive-restore"}}{{T "shortener.unarchive"}}</button></form></li>
+                {{- else}}
+                <li role="none"><form method="post" action="/admin/shortener/archive/{{.ID}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="menu-item" type="submit" role="menuitem">{{template "icon-archive"}}{{T "shortener.archive"}}</button></form></li>
+                {{- end}}
+                <li class="menu-sep" role="separator"></li>
+                <li role="none"><form method="post" action="/admin/shortener/remove/{{.ID}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="menu-item danger" type="submit" role="menuitem">{{template "icon-trash-2"}}{{T "shortener.remove"}}</button></form></li>
+              {{- else}}
+                {{- if and .ItemName (ne .ItemState "removed")}}
+                <li role="none"><a class="menu-item" role="menuitem" href="{{.URL}}">{{template "icon-arrow-right"}}{{T "shortener.open_item"}}</a></li>
+                {{- end}}
+                <li role="none"><button class="menu-item" type="button" role="menuitem" data-copy="{{$v.ShortBase}}/s/{{.Slug}}">{{template "icon-links-copy"}}{{T "shortener.copy"}}</button></li>
+                <li role="none"><button class="menu-item" type="button" role="menuitem" data-qr="{{.Slug}}" data-qr-name="{{.QRName}}">{{template "icon-qr-code"}}{{T "shortener.qr"}}</button></li>
+                <li class="menu-sep" role="separator"></li>
+                <li class="menu-note" role="none">{{T "shortener.item_managed"}}</li>
+              {{- end}}
+              </ul>
             </div>
-        </div>
-    </div>
-
-    <!-- Right Column: Add/Edit Form -->
-    <div class="detail-sidebar">
-        <div class="card">
-            {{if .EditingLink}}
-                <h3 style="font-weight: 700; margin-bottom: 1.25rem;">{{T "shortener.edit_redirect"}}</h3>
-                <form action="/admin/shortener/edit/{{.EditingLink.ID}}" method="POST">
-                    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-
-                    <div class="form-group">
-                        <label for="slug" class="form-label">{{T "shortener.short_slug"}}</label>
-                        <input type="text" id="slug" name="slug" class="form-control" value="{{.EditingLink.Slug}}" required>
-                    </div>
-
-                    <div class="form-group" style="margin-bottom: 1.75rem;">
-                        <label for="url" class="form-label">{{T "shortener.target_url"}}</label>
-                        <input type="url" id="url" name="url" class="form-control" value="{{.EditingLink.URL}}" placeholder="e.g. https://brand.com/manual.pdf" required>
-                    </div>
-
-                    <div style="display: flex; gap: 0.5rem;">
-                        <button type="submit" class="btn btn-primary" style="flex-grow: 1;">{{T "common.save"}}</button>
-                        <a href="/admin/shortener" class="btn btn-secondary">{{T "common.cancel"}}</a>
-                    </div>
-                </form>
-            {{else}}
-                <h3 style="font-weight: 700; margin-bottom: 1.25rem;">{{T "shortener.create_redirect"}}</h3>
-                <form action="/admin/shortener/new" method="POST">
-                    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-
-                    <div class="form-group">
-                        <label for="slug" class="form-label">{{T "shortener.custom_slug"}}</label>
-                        <div style="display: flex; gap: 0.5rem;">
-                            <input type="text" id="slug" name="slug" class="form-control" placeholder="e.g. warranty1" style="flex-grow:1;">
-                            <button type="button" class="btn btn-secondary" style="padding: 0 0.75rem;" onclick="document.getElementById('slug').value = Math.random().toString(36).substring(2, 6)">
-                                {{T "shortener.auto"}}
-                            </button>
-                        </div>
-                        <span style="font-size: 0.75rem; color: var(--color-text-muted); margin-top: 0.25rem; display: block;">{{T "shortener.slug_hint"}}</span>
-                    </div>
-
-                    <div class="form-group" style="margin-bottom: 1.75rem;">
-                        <label for="url" class="form-label">{{T "shortener.destination_url"}}</label>
-                        <input type="url" id="url" name="url" class="form-control" placeholder="e.g. https://support.brand.com/warranty" required>
-                    </div>
-
-                    <button type="submit" class="btn btn-primary" style="width: 100%;">{{T "shortener.add_redirect"}}</button>
-                </form>
-            {{end}}
-        </div>
-
-        <!-- Slug Length Settings (global: the owner's alone) -->
-        {{if .IsOwner}}
-        <div class="card" style="margin-top: 1rem;">
-            <h3 style="font-weight: 700; margin-bottom: 0.5rem; font-size: 1rem;">{{T "shortener.slug_length_title"}}</h3>
-            <p style="font-size: 0.8rem; color: var(--color-text-muted); margin-bottom: 1rem;">{{T "shortener.slug_length_desc"}}</p>
-            <form action="/admin/shortener/slug-length" method="POST">
-                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                <div style="display: flex; gap: 0.5rem; align-items: center;">
-                    <input type="number" name="slug_length" class="form-control" value="{{.SlugLength}}" min="3" max="16" style="width: 80px; text-align: center; font-weight: 700; font-size: 1.1rem;">
-                    <span style="font-size: 0.85rem; color: var(--color-text-muted);">{{T "shortener.characters"}}</span>
-                    <button type="submit" class="btn btn-primary" style="margin-left: auto; padding: 0.5rem 1rem; font-size: 0.85rem;">{{T "common.save"}}</button>
-                </div>
-            </form>
-        </div>
-        {{end}}
-    </div>
+            {{- end}}
+          </td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+</div>
+{{if $v.Archived}}<p class="help links-help">{{T "shortener.archived_help"}}</p>{{end}}
+{{else}}
+<div class="card links-empty">
+  <div class="empty">
+    <p>{{T "shortener.empty"}}</p>
+    <button class="btn secondary" type="button" data-link-new>{{template "icon-plus"}}{{T "shortener.new"}}</button>
+  </div>
 </div>
 {{end}}
+
+{{if .IsOwner}}
+<section class="card links-length" aria-labelledby="slug-length-title">
+  <div class="card-head"><h3 id="slug-length-title">{{T "shortener.length_title"}}</h3></div>
+  <form method="post" action="/admin/shortener/slug-length">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <div class="field">
+      <label for="slug-length">{{T "shortener.length_label"}}</label>
+      <div class="length-row">
+        <input class="ctl mono" id="slug-length" type="number" name="slug_length" min="3" max="16" value="{{$v.SlugLength}}" inputmode="numeric" required aria-describedby="slug-length-unit slug-length-help">
+        <span class="help" id="slug-length-unit">{{T "shortener.characters"}}</span>
+        <button class="btn secondary" type="submit">{{T "shortener.save"}}</button>
+      </div>
+      <p class="help" id="slug-length-help">{{T "shortener.slug_length_desc"}}</p>
+    </div>
+  </form>
+</section>
+{{end}}
+
+{{/* Create and edit share one dialog; shortlinks.js switches it between the two. The server
+     opens it on load after a refused form (?new=1, ?edit=<id>). Creating and editing need JS. */}}
+<dialog id="link-dialog" class="dialog" aria-labelledby="link-dialog-title"{{if or $v.Editing $v.OpenNew}} data-open-on-load{{end}}>
+  <form method="post" action="{{if $v.Editing}}/admin/shortener/edit/{{$v.Editing.ID}}{{else}}/admin/shortener/new{{end}}" data-link-form>
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <div class="dialog-head">
+      <h2 id="link-dialog-title" data-new="{{T "shortener.dialog.new"}}" data-edit="{{T "shortener.dialog.edit"}}">{{if $v.Editing}}{{T "shortener.dialog.edit"}}{{else}}{{T "shortener.dialog.new"}}{{end}}</h2>
+      <button class="x" type="button" data-dialog-close aria-label="{{T "shortener.cancel"}}">{{template "icon-close"}}</button>
+    </div>
+    <div class="dialog-body">
+      <div class="field">
+        <label for="link-slug" data-new="{{T "shortener.field.slug_optional"}}" data-edit="{{T "shortener.field.slug"}}">{{if $v.Editing}}{{T "shortener.field.slug"}}{{else}}{{T "shortener.field.slug_optional"}}{{end}}</label>
+        <div class="affix"><span class="pre">{{$v.ShortHost}}/s/</span><input class="ctl mono" id="link-slug" name="slug" maxlength="64" autocapitalize="off" autocomplete="off" spellcheck="false" pattern="[A-Za-z0-9_\-]{1,64}" aria-describedby="link-slug-help" value="{{with $v.Editing}}{{.Slug}}{{end}}"{{if $v.Editing}} required{{end}}></div>
+        <p class="help" id="link-slug-help" data-new="{{TF "shortener.slug_hint" $v.SlugLength}}" data-edit="{{T "shortener.slug_hint_edit"}}">{{if $v.Editing}}{{T "shortener.slug_hint_edit"}}{{else}}{{TF "shortener.slug_hint" $v.SlugLength}}{{end}}</p>
+      </div>
+      <div class="field">
+        <label for="link-url">{{T "shortener.field.url"}}</label>
+        <input class="ctl mono" id="link-url" name="url" type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" required placeholder="https://" aria-describedby="link-url-help" value="{{with $v.Editing}}{{.URL}}{{end}}">
+        <p class="help" id="link-url-help">{{T "shortener.url_help"}}</p>
+      </div>
+    </div>
+    <div class="dialog-foot">
+      <button class="btn secondary" type="button" data-dialog-close>{{T "shortener.cancel"}}</button>
+      <button class="btn primary" type="submit" data-new="{{T "shortener.add"}}" data-edit="{{T "shortener.save"}}">{{if $v.Editing}}{{T "shortener.save"}}{{else}}{{T "shortener.add"}}{{end}}</button>
+    </div>
+  </form>
+</dialog>
+{{end}}
+
+{{define "icon-links-copy"}}<svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>{{end}}

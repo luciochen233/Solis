@@ -1,72 +1,108 @@
-{{define "title"}}{{T "foundadmin.title"}}{{end}}
+{{/* The owner's Found reports page (found.go, handleAdminFound). .View is a
+     *foundAdminPage: open reports first, then the handled ones. */}}
+{{define "title"}}{{T "foundadmin.page_title"}}{{end}}
 
-{{define "content"}}
-<div class="page-header">
-    <div class="page-title">
-        <h1>{{T "foundadmin.title"}}</h1>
-        <p>{{T "foundadmin.subtitle"}}</p>
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/found-reports.css"}}">{{end}}
+{{define "scripts"}}<script src="{{asset "js/found-reports.js"}}" defer></script>{{end}}
+
+{{define "icon-found-phone"}}<svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384"/></svg>{{end}}
+{{define "icon-found-message"}}<svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>{{end}}
+{{define "icon-found-mail"}}<svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7"/><rect x="2" y="4" width="20" height="16" rx="2"/></svg>{{end}}
+
+{{define "found-report"}}{{$r := .R}}
+<article class="card report{{if $r.Handled}} is-handled{{end}}" id="report-{{$r.ID}}" aria-labelledby="report-{{$r.ID}}-h">
+  <header class="report-head">
+    <h3 id="report-{{$r.ID}}-h" class="report-item">{{if $r.ItemID.Valid}}<a href="/s/{{$r.Slug}}">{{$r.ItemName}}</a>{{else}}{{$r.ItemName}}{{end}}</h3>
+    {{if $r.Handled}}<span class="pill s-success"><span class="dot"></span>{{T "foundadmin.handled"}}</span>{{else}}<span class="pill s-warning"><span class="dot"></span>{{T "foundadmin.open"}}</span>{{end}}
+  </header>
+  <p class="lucio-data report-when"><time datetime="{{$r.ISO}}" data-found-time>{{$r.UTC}}</time><span class="report-ago" data-found-ago="{{$r.ISO}}"></span>{{with $r.Place}} · <span>{{.}}</span>{{end}} · <span>{{if $r.Emailed}}{{T "foundadmin.emailed"}}{{else}}{{T "foundadmin.not_emailed"}}{{end}}</span>{{if not $r.ItemID.Valid}} · <span>{{T "foundadmin.item_deleted"}}</span>{{end}}</p>
+
+  {{if $r.Message}}<blockquote class="report-msg">{{$r.Message}}</blockquote>{{else}}<p class="report-none">{{T "foundadmin.no_message"}}</p>{{end}}
+
+  <dl class="facts report-facts">
+    <dt>{{T "foundadmin.phone"}}</dt><dd>{{if $r.Phone}}{{$r.Phone}}{{else}}<span class="muted">{{T "foundadmin.none"}}</span>{{end}}</dd>
+    <dt>{{T "foundadmin.email"}}</dt><dd>{{if $r.Email}}<a href="mailto:{{$r.Email}}">{{$r.Email}}</a>{{else}}<span class="muted">{{T "foundadmin.none"}}</span>{{end}}</dd>
+    <dt>{{T "foundadmin.place"}}</dt><dd>{{if $r.GPSLat.Valid}}<a href="{{mapURL $r.GPSLat.Float64 $r.GPSLon.Float64}}" target="_blank" rel="noopener noreferrer">{{T "foundadmin.map"}}</a>{{if $r.GPSAccuracy.Valid}} <span class="muted">±{{printf "%.0f" $r.GPSAccuracy.Float64}} m</span>{{end}}{{else}}<span class="muted">{{T "foundadmin.not_shared"}}</span>{{end}}</dd>
+    <dt>{{T "foundadmin.area"}}</dt><dd>{{with $r.Place}}{{.}}{{else}}<span class="muted">{{T "foundadmin.unknown"}}</span>{{end}}{{if $r.IPLat.Valid}} · <a href="{{mapURL $r.IPLat.Float64 $r.IPLon.Float64}}" target="_blank" rel="noopener noreferrer">{{T "foundadmin.map_approx"}}</a>{{end}}</dd>
+  </dl>
+
+  <details class="group report-tech">
+    <summary>{{T "foundadmin.technical"}}</summary>
+    <dl class="facts">
+      <dt>{{T "foundadmin.ip"}}</dt><dd class="lucio-data">{{$r.IP}}</dd>
+      <dt>{{T "foundadmin.browser"}}</dt><dd class="lucio-data">{{if $r.UserAgent}}{{$r.UserAgent}}{{else}}{{T "foundadmin.unknown"}}{{end}}</dd>
+      {{if $r.GPSLat.Valid}}<dt>{{T "foundadmin.coords"}}</dt><dd class="lucio-data">{{printf "%.5f, %.5f" $r.GPSLat.Float64 $r.GPSLon.Float64}}</dd>{{end}}
+      <dt>{{T "foundadmin.label_ref"}}</dt><dd class="lucio-data">{{$r.Ref}}</dd>
+      <dt>{{T "foundadmin.report_no"}}</dt><dd class="lucio-data">#{{$r.ID}}{{if $r.Followups}} · {{T "foundadmin.details_later"}}{{end}}</dd>
+    </dl>
+  </details>
+
+  <footer class="card-foot report-foot">
+    {{if or $r.TelHref $r.MailHref}}<div class="report-reach">
+      {{with $r.TelHref}}<a class="btn secondary compact" href="{{.}}">{{template "icon-found-phone"}}{{T "foundadmin.call"}}</a>{{end}}
+      {{with $r.SMSHref}}<a class="btn secondary compact" href="{{.}}">{{template "icon-found-message"}}{{T "foundadmin.text"}}</a>{{end}}
+      {{with $r.MailHref}}<a class="btn secondary compact" href="{{.}}">{{template "icon-found-mail"}}{{T "foundadmin.reply"}}</a>{{end}}
+    </div>{{end}}
+    <div class="report-manage">
+      <form method="post" action="/admin/found/handled/{{$r.ID}}">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        {{if $r.Handled}}<input type="hidden" name="handled" value="0">
+        <button type="submit" class="btn ghost compact">{{template "icon-undo-2"}}{{T "foundadmin.reopen"}}</button>
+        {{else}}<input type="hidden" name="handled" value="1">
+        <button type="submit" class="btn secondary compact">{{template "icon-check"}}{{T "foundadmin.mark_handled"}}</button>{{end}}
+      </form>
+      <form method="post" action="/admin/found/delete/{{$r.ID}}">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <button type="submit" class="btn ghost compact" data-confirm="{{T "foundadmin.delete_confirm"}}">{{template "icon-trash-2"}}<span class="txt">{{T "foundadmin.delete"}}</span></button>
+      </form>
     </div>
-</div>
-
-{{if not .MailReady}}
-<div style="background-color:var(--color-warning-bg); border:1px solid var(--color-warning-border); color:var(--color-text-main); padding:0.75rem 1rem; border-radius:var(--radius-sm); font-size:0.9rem; margin-bottom:1.25rem;">{{T "foundadmin.mail_off"}}</div>
+  </footer>
+</article>
 {{end}}
 
-<div class="card" style="padding: 0;">
-    <div class="data-table-wrapper">
-        <table class="data-table data-table--responsive">
-            <thead>
-                <tr>
-                    <th>{{T "foundadmin.col.time"}}</th>
-                    <th>{{T "foundadmin.col.item"}}</th>
-                    <th>{{T "foundadmin.col.contact"}}</th>
-                    <th>{{T "foundadmin.col.message"}}</th>
-                    <th>{{T "foundadmin.col.gps"}}</th>
-                    <th>{{T "foundadmin.col.ip"}}</th>
-                    <th>{{T "foundadmin.col.emailed"}}</th>
-                    <th style="width: 90px;">{{T "common.actions"}}</th>
-                </tr>
-            </thead>
-            <tbody>
-                {{range .FoundReports}}
-                <tr>
-                    <td data-label="{{T "foundadmin.col.time"}}" style="white-space: nowrap;">{{.CreatedAt.Format "2006-01-02 15:04"}} UTC</td>
-                    <td data-label="{{T "foundadmin.col.item"}}">
-                        {{if .ItemID.Valid}}<a href="/s/{{.Slug}}" style="color: var(--color-brand-primary); text-decoration: none;">{{.ItemName}}</a>{{else}}{{.ItemName}}{{end}}
-                        <div style="font-family: var(--font-mono); font-size: 0.8rem; color: var(--color-text-muted);">{{.Slug}}</div>
-                    </td>
-                    <td data-label="{{T "foundadmin.col.contact"}}">
-                        {{if .Phone}}<div>{{.Phone}}</div>{{end}}
-                        {{if .Email}}<div><a href="mailto:{{.Email}}" style="color: var(--color-brand-primary);">{{.Email}}</a></div>{{end}}
-                        {{if and (not .Phone) (not .Email)}}<span style="color: var(--color-text-muted);">—</span>{{end}}
-                    </td>
-                    <td data-label="{{T "foundadmin.col.message"}}" style="white-space: pre-wrap; max-width: 280px;">{{if .Message}}{{.Message}}{{else}}<span style="color: var(--color-text-muted);">—</span>{{end}}</td>
-                    <td data-label="{{T "foundadmin.col.gps"}}">
-                        {{if .GPSLat.Valid}}
-                            <a href="{{mapURL .GPSLat.Float64 .GPSLon.Float64}}" target="_blank" rel="noopener noreferrer" style="color: var(--color-brand-primary);">{{printf "%.5f, %.5f" .GPSLat.Float64 .GPSLon.Float64}}</a>
-                            {{if .GPSAccuracy.Valid}}<div style="font-size: 0.8rem; color: var(--color-text-muted);">±{{printf "%.0f" .GPSAccuracy.Float64}} m</div>{{end}}
-                        {{else}}<span style="color: var(--color-text-muted);">{{T "foundadmin.not_shared"}}</span>{{end}}
-                    </td>
-                    <td data-label="{{T "foundadmin.col.ip"}}">
-                        <span style="font-family: var(--font-mono); font-size: 0.85rem;">{{.IP}}</span>
-                        <div style="font-size: 0.8rem; color: var(--color-text-muted);">
-                            {{if ipPlace .}}{{ipPlace .}}{{end}}
-                            {{if .IPLat.Valid}} · <a href="{{mapURL .IPLat.Float64 .IPLon.Float64}}" target="_blank" rel="noopener noreferrer" style="color: var(--color-brand-primary);">{{T "foundadmin.map"}}</a>{{end}}
-                        </div>
-                    </td>
-                    <td data-label="{{T "foundadmin.col.emailed"}}">{{if .Emailed}}✓{{else}}<span style="color: var(--color-text-muted);">—</span>{{end}}</td>
-                    <td data-label="{{T "common.actions"}}">
-                        <form action="/admin/found/delete/{{.ID}}" method="POST" style="margin: 0;">
-                            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-                            <button type="submit" class="btn btn-secondary" style="padding: 0.3rem 0.6rem; font-size: 0.8rem;">{{T "common.delete"}}</button>
-                        </form>
-                    </td>
-                </tr>
-                {{else}}
-                <tr><td colspan="8" style="text-align: center; color: var(--color-text-muted); padding: 2rem;">{{T "foundadmin.empty"}}</td></tr>
-                {{end}}
-            </tbody>
-        </table>
-    </div>
+{{define "content"}}{{$p := .View}}{{$csrf := .CSRFToken}}
+<div class="page-head">
+  <div>
+    <h1>{{T "foundadmin.title"}}</h1>
+    <p>{{T "foundadmin.subtitle"}}</p>
+  </div>
+</div>
+
+<div class="reports">
+  {{if not $p.PublicItems}}
+  <div class="alert s-warning" role="status">
+    <span class="ico">{{template "icon-state" "s-warning"}}</span>
+    <div><p class="a-title">{{T "foundadmin.private_title"}}</p><p class="a-body">{{T "foundadmin.private_body"}}</p></div>
+  </div>
+  {{end}}
+  {{if not $p.MailReady}}
+  <div class="alert s-warning" role="status">
+    <span class="ico">{{template "icon-state" "s-warning"}}</span>
+    <div><p class="a-title">{{T "foundadmin.mail_off_title"}}</p><p class="a-body">{{T "foundadmin.mail_off"}}</p></div>
+  </div>
+  {{end}}
+
+  {{if or $p.Open $p.Handled}}
+  <section class="report-section" aria-labelledby="open-h">
+    <div class="section-head"><h2 id="open-h" class="lbl">{{T "foundadmin.open"}} · {{len $p.Open}}</h2></div>
+    {{if $p.Open}}
+    <div class="report-list">{{range $p.Open}}{{template "found-report" (dict "R" . "CSRF" $csrf)}}{{end}}</div>
+    {{else}}
+    <p class="muted">{{T "foundadmin.none_open"}}</p>
+    {{end}}
+  </section>
+
+  {{if $p.Handled}}
+  <details class="group report-section report-handled"{{if not $p.Open}} open{{end}}>
+    <summary>{{T "foundadmin.handled"}} · {{len $p.Handled}}</summary>
+    <div class="report-list">{{range $p.Handled}}{{template "found-report" (dict "R" . "CSRF" $csrf)}}{{end}}</div>
+  </details>
+  {{end}}
+  {{else}}
+  <div class="empty">
+    <p>{{T "foundadmin.empty"}}</p>
+    <a class="btn secondary" href="/admin/print">{{template "icon-printer"}}{{T "foundadmin.empty_action"}}</a>
+  </div>
+  {{end}}
 </div>
 {{end}}

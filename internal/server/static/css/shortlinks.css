@@ -1,0 +1,50 @@
+/* Shortlinks page (shortener.html). Kit and solis.css first; only what the page adds. */
+
+.page-head > div:first-child { flex: 1 1 24rem; min-width: 0; }
+
+.links-filter { justify-content: space-between; }
+.links-filter .seg .count { margin-left: var(--lucio-space-1); font: 400 12px/1.4 var(--lucio-font-mono); letter-spacing: 0.04em; color: inherit; opacity: 0.8; }
+
+/* Slug cell: the link and two quiet icon buttons on one line. */
+.links-table .slug-line { display: inline-flex; align-items: center; gap: var(--lucio-space-1); white-space: nowrap; }
+.links-table .slug { font-weight: 500; margin-right: var(--lucio-space-1); }
+.links-table td.name .slug { color: var(--fg); text-decoration-color: var(--border-strong); }
+
+/* Goes to: a neutral kind tag, then the item (and its place) or the URL. */
+.links-table .target { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--lucio-space-1) var(--lucio-space-2); min-width: 0; }
+.links-table .target .tag { flex: none; align-self: center; }
+/* A URL breaks anywhere and shows at most two lines; the full address is its title. */
+.links-table .url { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-width: 40ch; overflow: hidden; overflow-wrap: anywhere; word-break: break-all; font-size: 14px; }
+.links-table .item-name { color: var(--fg); overflow-wrap: anywhere; }
+.links-table .place { color: var(--fg-muted); }
+.links-table .place::before { content: "· "; }
+
+.links-table .row-buttons { display: inline-grid; gap: var(--lucio-space-2); }
+.links-table .row-buttons .btn { width: 100%; justify-content: flex-start; }
+.links-table .row-buttons form { margin: 0; }
+.links-table tr[hidden] { display: none; }
+
+/* A line of text at the foot of the item-link menu. */
+.menu-note { padding: var(--lucio-space-1) var(--lucio-space-3); max-width: 15rem; color: var(--fg-muted); font-size: 14px; line-height: 1.5; }
+
+.links-help { margin: var(--lucio-space-3) 0 0; }
+.links-empty { padding: 0; border: 0; background: transparent; }
+
+.links-length { max-width: 28rem; margin-top: var(--lucio-space-8); }
+.links-length .card-head { margin-bottom: var(--lucio-space-3); }
+.links-length .length-row { display: flex; align-items: center; gap: var(--lucio-space-3); }
+.links-length .length-row .ctl { width: 5.5rem; flex: none; }
+.links-length .length-row .btn { margin-left: auto; }
+
+#link-dialog .affix .pre { flex: 0 1 auto; max-width: 65%; overflow: hidden; text-overflow: ellipsis; }
+#link-dialog .affix .ctl { flex: 1 1 8rem; }
+
+@container (max-width: 480px) {
+  .links-table .url { max-width: 100%; }
+  .links-table .target { flex-wrap: wrap; }
+  /* The row menu sits at the card's top right, beside the slug. */
+  .links-table tbody tr { position: relative; }
+  .links-table td.actions:has(.menu) { position: absolute; top: var(--lucio-space-2); right: var(--lucio-space-2); display: block; width: auto; padding: 0; }
+  .links-table td.actions:has(.menu)::before { content: none; }
+  .links-table td.slug-cell { padding-right: var(--lucio-space-8); }
+}

@@ -1,10 +1,184 @@
-{{/* Placeholder: the home page agent replaces this file and handleAdminHome (home.go). */}}
+{{/* Home, /admin: every place as a card listing what is in it (home.md). Behaviour in static/js/home.js. */}}
 {{define "title"}}{{T "app.title.home"}}{{end}}
 
-{{define "content"}}
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/home.css"}}">
+<script type="application/json" data-i18n>{{TMap "home."}}</script>{{end}}
+
+{{define "scripts"}}<script src="{{asset "js/home.js"}}" defer></script>{{end}}
+
+{{define "content"}}{{$v := .View}}
 <div class="page-head">
-  <div><h1>{{T "nav.home"}}</h1></div>
-  <div class="actions"><a class="btn secondary" href="/admin/items">{{template "icon-package"}}{{T "nav.assets"}}</a></div>
+  <div>
+    <h1>{{T "home.title"}}</h1>
+    {{if ne $v.Empty "no-items"}}<p class="home-summary" data-summary><span data-summary-text>{{Tn "home.n_items" $v.ItemCount}} · {{Tn "home.n_places" $v.PlaceCount}} · {{Tn "home.n_tags" $v.TagCount}}</span>{{if $v.ArchivedItems}} · <a href="/admin/items">{{TF "home.archived" $v.ArchivedItems}}</a>{{end}}</p>{{end}}
+  </div>
+  <div class="actions">
+    <button class="btn secondary" type="button" data-new-place="">{{template "icon-plus"}}{{T "home.new_location"}}</button>
+    <a class="btn primary" href="/admin/items/new">{{template "icon-plus"}}{{T "home.new_item"}}</a>
+  </div>
 </div>
-<div class="empty"><p>{{T "nav.assets"}} · {{T "nav.locations"}}</p><a class="btn secondary" href="/admin/locations">{{T "nav.locations"}}</a></div>
+<p class="visually-hidden" id="home-live" aria-live="polite" data-live></p>
+
+{{if eq $v.Empty "no-items"}}
+<div class="empty home-empty">
+  <p>{{T "home.empty.items"}}</p>
+  <a class="btn primary" href="/admin/items/new">{{template "icon-plus"}}{{T "home.new_item"}}</a>
+</div>
+{{else}}
+<div class="home-attn" role="group" aria-label="{{T "home.attn.label"}}" data-attn{{if not (or .FoundCount $v.Attention.Lost $v.Attention.Borrowed $v.Attention.InDefault $v.Attention.Unplaced $v.Attention.NoLink)}} hidden{{end}}>
+  {{if .FoundCount}}<a class="chip s-warning" href="/admin/found" data-attn-found><span class="dot"></span>{{Tn "home.attn.found" .FoundCount}}</a>{{end}}
+  <button class="chip s-danger" type="button" data-filter-status="Lost" data-attn-chip="lost" aria-pressed="false"{{if not $v.Attention.Lost}} hidden{{end}}><span class="dot"></span><span data-attn-text>{{Tn "home.attn.lost" $v.Attention.Lost}}</span></button>
+  <button class="chip s-warning" type="button" data-filter-status="Borrowed" data-attn-chip="borrowed" aria-pressed="false"{{if not $v.Attention.Borrowed}} hidden{{end}}><span class="dot"></span><span data-attn-text>{{Tn "home.attn.borrowed" $v.Attention.Borrowed}}</span></button>
+  <button class="chip" type="button" data-jump="{{$v.DefaultID}}" data-attn-chip="default"{{if not $v.Attention.InDefault}} hidden{{end}}><span data-attn-text>{{Tn "home.attn.default" $v.Attention.InDefault}}</span></button>
+  <button class="chip" type="button" data-jump="unplaced" data-attn-chip="unplaced"{{if not $v.Attention.Unplaced}} hidden{{end}}><span data-attn-text>{{Tn "home.attn.unplaced" $v.Attention.Unplaced}}</span></button>
+  <button class="chip" type="button" data-filter-nolink data-attn-chip="nolink" aria-pressed="false"{{if not $v.Attention.NoLink}} hidden{{end}}><span data-attn-text>{{Tn "home.attn.nolink" $v.Attention.NoLink}}</span></button>
+</div>
+
+<div class="home-tools" role="search" aria-label="{{T "home.search_label"}}">
+  <div class="home-tools-row">
+    <div class="field home-search">
+      <label class="visually-hidden" for="home-q">{{T "home.search"}}</label>
+      <div class="affix"><span class="pre">{{template "icon-search"}}</span><input class="ctl" id="home-q" type="search" placeholder="{{T "home.search"}}" autocomplete="off" spellcheck="false" data-search aria-keyshortcuts="/"></div>
+    </div>
+    {{if $v.Tags}}<div class="sel home-tag">
+      <label class="visually-hidden" for="home-tag">{{T "home.tag_label"}}</label>
+      <select class="ctl" id="home-tag" data-filter-tag>
+        <option value="">{{T "home.all_tags"}}</option>
+        {{range $v.Tags}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+      </select>{{template "sel-chevron"}}
+    </div>{{end}}
+    <button class="btn ghost home-foldall" type="button" data-fold-all>{{T "home.fold_all"}}</button>
+    <button class="btn secondary home-select" type="button" data-select-mode aria-pressed="false">{{template "icon-check"}}{{T "home.select"}}</button>
+  </div>
+  <div class="chips home-chips" role="group" aria-label="{{T "home.filter_label"}}">
+    {{range statuses}}<button class="chip" type="button" data-filter-status="{{.}}" aria-pressed="false"><span class="dot {{statusClass .}}"></span>{{T (statusKey .)}}</button>{{end}}
+    <button class="chip" type="button" data-filter-nobirthday aria-pressed="false">{{T "home.no_birthday"}}</button>
+  </div>
+</div>
+
+
+<div class="home-board" data-board data-default="{{$v.DefaultID}}" data-limit-desktop="{{$v.LimitDesktop}}" data-limit-phone="{{$v.LimitPhone}}">
+  {{with $v.Unplaced}}{{template "home_place" .}}{{end}}
+  {{range $v.Places}}{{template "home_place" .}}{{end}}
+</div>
+
+{{if eq $v.Empty "no-places"}}
+<div class="empty home-empty" data-empty-places>
+  <p>{{T "home.empty.places"}}</p>
+  <button class="btn secondary" type="button" data-new-place="">{{template "icon-plus"}}{{T "home.new_location"}}</button>
+</div>
 {{end}}
+
+<div class="empty home-empty" data-no-match hidden>
+  <p data-no-match-text></p>
+  <button class="btn secondary" type="button" data-clear-search>{{T "home.empty.clear_search"}}</button>
+</div>
+
+<div class="home-selbar" data-selbar hidden role="region" aria-label="{{T "home.sel.label"}}">
+  <p class="msg"><span data-sel-count></span><span class="home-sel-hidden" data-sel-hidden></span></p>
+  <div class="home-sel-actions">
+    <button class="btn primary compact" type="button" data-sel-move aria-keyshortcuts="m">{{template "icon-folder-input"}}{{T "home.sel.move"}}<kbd class="home-kbd">M</kbd></button>
+    <div class="menu">
+      <button class="btn secondary compact" type="button" data-menu aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="s" data-sel-status>{{T "home.sel.status"}}{{template "icon-chevron-down"}}</button>
+      <ul class="menu-list" role="menu" hidden>
+        {{range statuses}}<li role="none"><button class="menu-item" role="menuitem" type="button" data-set-status="{{.}}"><span class="dot {{statusClass .}}"></span>{{T (statusKey .)}}</button></li>{{end}}
+      </ul>
+    </div>
+    {{if .LabelPrinting}}<button class="btn secondary compact" type="button" data-sel-print>{{template "icon-printer"}}{{T "home.sel.print"}}</button>{{end}}
+    <button class="btn ghost compact" type="button" data-sel-clear><span data-sel-clear-text>{{T "home.clear"}}</span><kbd class="home-kbd">Esc</kbd></button>
+  </div>
+</div>
+
+<span class="home-ghost" data-ghost aria-hidden="true"></span>
+{{end}}
+
+<dialog class="dialog" id="place-dialog" aria-labelledby="place-title">
+  <form method="post" action="/admin/locations/new" data-place-form>
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <input type="hidden" name="next" value="/admin">
+    <div class="dialog-head"><h2 id="place-title">{{T "home.new_location"}}</h2><button class="x" type="button" data-dialog-close aria-label="{{T "common.close"}}">{{template "icon-close"}}</button></div>
+    <div class="dialog-body">
+      <div class="field">
+        <label for="place-name">{{T "home.place.name"}}</label>
+        <input class="ctl" id="place-name" name="name" type="text" required maxlength="200" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="place-parent">{{T "home.place.parent"}}</label>
+        <div class="sel">
+          <select class="ctl" id="place-parent" name="parent_id">
+            <option value="">{{T "home.place.top"}}</option>
+            {{range $v.Options}}<option value="{{.ID}}">{{.Label}}</option>{{end}}
+          </select>{{template "sel-chevron"}}
+        </div>
+      </div>
+      <div class="field">
+        <label for="place-desc">{{T "home.place.description"}}</label>
+        <textarea class="ctl" id="place-desc" name="description" rows="2"></textarea>
+        <p class="help">{{T "home.place.help"}}</p>
+      </div>
+    </div>
+    <div class="dialog-foot"><button class="btn ghost" type="button" data-dialog-close>{{T "common.cancel"}}</button><button class="btn primary" type="submit">{{T "home.place.create"}}</button></div>
+  </form>
+</dialog>
+{{if .LabelPrinting}}{{template "label_dialog" .}}{{end}}
+{{end}}
+
+{{/* One place: a top-level card (Depth 0), a nested section, or the "Not in a place" card. */}}
+{{define "home_place"}}
+{{- $top := eq .Depth 0 -}}
+{{- $id := printf "place-%d" .ID -}}{{if .IsUnplaced}}{{$id = "place-unplaced"}}{{end -}}
+{{- $title := .Name -}}{{if .IsUnplaced}}{{$title = T "home.unplaced.title"}}{{end -}}
+<section class="{{if $top}}card home-place{{else}}home-sub{{end}}{{if .IsUnplaced}} home-unplaced{{end}}{{if .IsDefault}} home-default{{end}}" id="{{$id}}" data-place="{{if .IsUnplaced}}0{{else}}{{.ID}}{{end}}"
+  {{- if .IsUnplaced}} data-unplaced{{else}} data-parent="{{if .ParentID}}{{.ParentID}}{{end}}" data-drop{{end}}{{if .IsDrawer}} data-drawer{{end}} data-depth="{{.Depth}}" data-name="{{$title}}" data-path="{{if .IsUnplaced}}{{$title}}{{else}}{{.Path}}{{end}}" aria-labelledby="{{$id}}-name">
+  <header class="home-head">
+    {{- if $top}}<button class="home-fold" type="button" data-fold aria-expanded="true" aria-controls="{{$id}}-body" aria-label="{{TF "home.fold" $title}}">{{template "icon-chevron-down"}}</button>{{end}}
+    {{if $top}}<h2{{else}}<h3{{end}} class="home-name truncate" id="{{$id}}-name"{{if ne .Short .Name}} title="{{.Name}}"{{end}}>
+      {{- if .IsUnplaced}}{{$title}}{{else}}<a href="/{{.Slug}}">{{.Short}}</a>{{end -}}
+    {{if $top}}</h2>{{else}}</h3>{{end}}
+<span class="home-count" data-count data-count-mode="below" aria-label="{{Tn "home.items_n" .Below}}">{{.Below}}</span>
+    {{- if not .IsUnplaced}}
+    <div class="menu">
+      <button class="btn ghost compact icon-only" type="button" data-menu aria-haspopup="menu" aria-expanded="false" aria-label="{{TF "home.menu.actions" .Name}}">{{template "icon-ellipsis"}}</button>
+      <ul class="menu-list" role="menu" hidden>
+        <li role="none"><button class="menu-item" role="menuitem" type="button" data-select-place="{{.ID}}">{{template "icon-check"}}{{T "home.menu.select_all"}}</button></li>
+        <li role="none"><a class="menu-item" role="menuitem" href="/admin/items/new?location_id={{.ID}}">{{template "icon-plus"}}{{T "home.menu.new_item"}}</a></li>
+        <li role="none"><button class="menu-item" role="menuitem" type="button" data-new-place="{{.ID}}">{{template "icon-plus"}}{{T "home.menu.new_place"}}</button></li>
+        {{if not (or .IsDrawer .IsDefault)}}<li role="none"><button class="menu-item" role="menuitem" type="button" data-move-place="{{.ID}}">{{template "icon-folder-input"}}{{T "home.menu.move_place"}}</button></li>{{end}}
+        <li role="separator" class="menu-sep"></li>
+        <li role="none"><a class="menu-item" role="menuitem" href="/{{.Slug}}">{{template "icon-arrow-right"}}{{T "home.menu.open"}}</a></li>
+        <li role="none"><a class="menu-item" role="menuitem" href="/admin/locations/edit/{{.ID}}">{{template "icon-pencil"}}{{T "home.menu.edit"}}</a></li>
+      </ul>
+    </div>{{end}}
+  </header>
+  <p class="home-drop-hint" data-drop-hint hidden></p>
+  {{- if .IsUnplaced}}<p class="home-note">{{T "home.unplaced.note"}}</p>{{end}}
+  {{- if .ParentHidden}}<p class="home-path truncate">{{TF "home.inside" .ParentHidden}}</p>{{end}}
+  {{- if $top}}<p class="home-folded-line truncate" data-folded-line hidden>{{.FoldedLine}}</p>{{end}}
+  <div class="home-body" id="{{$id}}-body">
+    {{- if .IsDefault}}<p class="home-note">{{T "home.default.note"}}</p>{{end}}
+    {{- if .IsArray}}
+    <div class="home-drawers" data-cols="{{.Cols}}" role="group" aria-label="{{TF "home.drawers_of" .Name}}">
+      {{- range .Drawers}}{{range .}}{{if .Place}}<button class="home-cell" type="button" data-drop data-cell data-place="{{.Place.ID}}" data-cell-href="/{{.Place.Slug}}" data-name="{{.Place.Name}}" data-path="{{.Place.Path}}" aria-label="{{.Place.Short}}, {{Tn "home.items_n" .Place.Below}}"><span class="home-cell-name truncate">{{.Place.Short}}</span><span class="home-count" data-count data-count-mode="below">{{.Place.Below}}</span></button>{{else}}<span class="home-cell is-empty" aria-hidden="true"></span>{{end}}{{end}}{{end -}}
+    </div>
+    {{- end}}
+    <ul class="home-items" role="listbox" aria-multiselectable="true" aria-labelledby="{{$id}}-name" data-list="{{if .IsUnplaced}}0{{else}}{{.ID}}{{end}}"{{if .Items}} tabindex="0"{{end}}>
+      {{- range .Items}}{{template "home_item" .}}{{end -}}
+    </ul>
+    <p class="home-none" data-none{{if .Below}} hidden{{end}}>{{T "home.nothing_here"}}<span class="home-none-drag"> {{T "home.drag_here"}}</span></p>
+    <button class="link-button home-more" type="button" data-more{{if not .HiddenRows}} hidden{{end}}>{{TF "home.show_all" .Direct}}</button>
+    {{- if .DrawerList}}
+    <details class="group home-drawer-list" data-drawer-list><summary>{{T "home.drawer_contents"}}</summary>
+      {{- range .DrawerList}}{{template "home_place" .}}{{end -}}
+    </details>
+    {{- end}}
+    {{- range .Children}}{{template "home_place" .}}{{end}}
+  </div>
+</section>
+{{end}}
+
+{{define "home_item"}}<li class="home-item{{if .Hidden}} is-over{{end}}" role="option" aria-selected="false" id="item-{{.ID}}" data-item="{{.ID}}" data-place="{{.PlaceID}}" data-status="{{.Status}}" data-tags="{{.TagIDs}}" data-birthday="{{if .HasBirthday}}1{{else}}0{{end}}" data-link="{{if .HasLink}}1{{else}}0{{end}}" data-q="{{.Q}}" data-href="{{.Href}}" draggable="true">
+  <span class="home-tile" data-tile aria-hidden="true">{{if .Image}}<img src="/uploads/{{.Image}}" alt="" width="32" height="32" loading="lazy" decoding="async" draggable="false">{{else}}<span class="home-mono">{{.Mono}}</span>{{end}}<span class="home-check"><svg viewBox="0 0 12 12"><path d="M2.5 6.2l2.3 2.3 4.7-5"/></svg></span></span>
+  <a class="home-item-name truncate" href="{{.Href}}" tabindex="-1" draggable="false" title="{{.Name}}">{{.Name}}</a>
+  {{- if gt .Quantity 1}}<span class="home-qty">×{{.Quantity}}</span>{{end}}
+  {{- if ne .Status "In Use"}}{{template "status-word" .Status}}{{end}}
+</li>{{end}}

@@ -98,6 +98,10 @@ func migrate(conn *sql.DB) error {
 	if err := ensureColumn(conn, "found_reports", "handled_at", "TEXT"); err != nil {
 		return err
 	}
+	// Follow-up details, mail time (found.go)
+	if err := migrateFoundReports(conn); err != nil {
+		return err
+	}
 
 	// Ensure lifecycle_state column exists in items, locations, tags, links (for existing databases)
 	for _, tableName := range []string{"items", "locations", "tags", "links"} {

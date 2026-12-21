@@ -2,9 +2,12 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -180,4 +183,221 @@ func TestPermanentDeleteRemovesGlimmerLink(t *testing.T) {
 		t.Error("stored short URL survived the item's deletion")
 	}
 	s.dropExternalShortLink(1, id) // nothing left: must be a no-op, not an error
+}
+
+// ---------------------------------------------------------------------------
+// Shortlinks page (/admin/shortener)
+// ---------------------------------------------------------------------------
+
+// /s/ finds slugs in lower case, so a slug typed with capitals is saved in
+// lower case (it used to be stored as typed and could never be reached). A
+// relative target is accepted.
+func TestShortlinkSlugsAreSavedLowerCase(t *testing.T) {
+	e := newIsoEnv(t)
+	rec := e.postForm(e.aCookie, "/admin/shortener/new", url.Values{"slug": {"Warranty1"}, "url": {"/desk/lamp"}})
+	if rec.Code != http.StatusSeeOther || flashKey(rec) != "toast.link.created" {
+		t.Fatalf("create: %d %q", rec.Code, flashKey(rec))
+	}
+	link, err := e.s.db.GetLinkBySlug(1, "warranty1")
+	if err != nil {
+		t.Fatalf("no lower-case link: %v", err)
+	}
+	if link.URL != "/desk/lamp" {
+		t.Errorf("target %q, want the relative path", link.URL)
+	}
+	if loc := publicRedirect(t, e, "/s/Warranty1"); loc != "/desk/lamp" {
+		t.Errorf("/s/Warranty1 leads to %q", loc)
+	}
+
+	rec = e.postForm(e.aCookie, fmt.Sprintf("/admin/shortener/edit/%d", link.ID), url.Values{"slug": {"MiXed-Case"}, "url": {"https://example.com/m.pdf"}})
+	if flashKey(rec) != "toast.link.saved" {
+		t.Fatalf("edit: %d %q", rec.Code, flashKey(rec))
+	}
+	if got, _ := e.s.db.GetLink(1, link.ID); got.Slug != "mixed-case" {
+		t.Errorf("edited slug %q, want mixed-case", got.Slug)
+	}
+
+	// A slug that differs from a taken one only in case is taken.
+	rec = e.postForm(e.aCookie, "/admin/shortener/new", url.Values{"slug": {"MIXED-case"}, "url": {"/x"}})
+	if flashKey(rec) != "toast.link.slug_exists" {
+		t.Errorf("case-only duplicate: %q", flashKey(rec))
+	}
+}
+
+// publicRedirect follows nothing: it returns the Location of a public GET.
+func publicRedirect(t *testing.T, e *isoEnv, path string) string {
+	t.Helper()
+	rec := e.get(nil, path)
+	if rec.Code < 300 || rec.Code > 399 {
+		t.Fatalf("%s: %d, want a redirect", path, rec.Code)
+	}
+	loc := rec.Header().Get("Location")
+	if strings.HasPrefix(loc, "/s/") && !strings.EqualFold(loc, path) {
+		return publicRedirect(t, e, loc)
+	}
+	if strings.EqualFold(loc, path) {
+		t.Fatalf("%s redirects to itself", path)
+	}
+	return loc
+}
+
+// A refused form goes back to the page with the dialog open on load.
+func TestShortlinkRefusedFormReopensTheDialog(t *testing.T) {
+	e := newIsoEnv(t)
+	rec := e.postForm(e.aCookie, "/admin/shortener/new", url.Values{"slug": {e.aLinkSlug}, "url": {"/x"}})
+	if loc := rec.Header().Get("Location"); loc != "/admin/shortener?new=1" {
+		t.Errorf("refused create goes to %q", loc)
+	}
+	body := e.get(e.aCookie, "/admin/shortener?new=1").Body.String()
+	if !strings.Contains(body, `id="link-dialog"`) || !strings.Contains(body, "data-open-on-load") {
+		t.Error("?new=1 does not open the dialog")
+	}
+
+	rec = e.postForm(e.aCookie, fmt.Sprintf("/admin/shortener/edit/%d", e.aLink), url.Values{"slug": {"bad slug!"}, "url": {"/x"}})
+	if loc := rec.Header().Get("Location"); loc != fmt.Sprintf("/admin/shortener?edit=%d", e.aLink) {
+		t.Errorf("refused edit goes to %q", loc)
+	}
+	body = e.get(e.aCookie, fmt.Sprintf("/admin/shortener?edit=%d", e.aLink)).Body.String()
+	if !strings.Contains(body, fmt.Sprintf(`action="/admin/shortener/edit/%d"`, e.aLink)) || !strings.Contains(body, "data-open-on-load") ||
+		!strings.Contains(body, `value="https://zebra.example/"`) {
+		t.Error("?edit= does not open the edit dialog with the link's values")
+	}
+	// An item link is never edited here.
+	itemLink, _ := e.s.db.GetLinkByItemID(1, e.aItem)
+	body = e.get(e.aCookie, fmt.Sprintf("/admin/shortener?edit=%d", itemLink.ID)).Body.String()
+	if strings.Contains(body, "data-open-on-load") {
+		t.Error("?edit= opens the dialog for an item link")
+	}
+}
+
+// Item links show the item's name and place (not "#<id>"); an archived free
+// link offers Edit and Unarchive; a removed one Restore and a two-step
+// Delete forever.
+func TestShortlinksPageRows(t *testing.T) {
+	e := newIsoEnv(t)
+	if err := e.s.db.ArchiveLink(1, e.aLink); err != nil {
+		t.Fatal(err)
+	}
+	body := e.get(e.aCookie, "/admin/shortener").Body.String()
+	for _, want := range []string{"Zebra wrench", "Zebra garage", "data-kind=\"item\"", "data-state=\"archived\"",
+		fmt.Sprintf(`action="/admin/shortener/restore/%d"`, e.aLink), "data-link-edit", "Archived links still redirect"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	if strings.Contains(body, fmt.Sprintf("#%d", e.aItem)) {
+		t.Error("an item link still shows the item's id")
+	}
+	if strings.Contains(body, fmt.Sprintf(`action="/admin/shortener/archive/%d"`, e.aLink)) {
+		t.Error("an archived link offers Archive")
+	}
+
+	if err := e.s.db.SoftRemoveLink(1, e.aLink); err != nil {
+		t.Fatal(err)
+	}
+	body = e.get(e.aCookie, "/admin/shortener?show_removed=1").Body.String()
+	if !strings.Contains(body, fmt.Sprintf(`action="/admin/shortener/permanent-delete/%d" data-confirm=`, e.aLink)) {
+		t.Error("removed link: no two-step Delete forever")
+	}
+	if strings.Contains(body, "window.confirm") || strings.Contains(body, "onclick") || strings.Contains(body, "onchange") {
+		t.Error("inline handlers on the page")
+	}
+	// Restoring a removed link goes back to the list of removed ones, an
+	// archived one to the plain list.
+	if loc := e.postForm(e.aCookie, fmt.Sprintf("/admin/shortener/restore/%d", e.aLink), nil).Header().Get("Location"); loc != "/admin/shortener?show_removed=1" {
+		t.Errorf("restore of a removed link goes to %q", loc)
+	}
+	_ = e.s.db.ArchiveLink(1, e.aLink)
+	if loc := e.postForm(e.aCookie, fmt.Sprintf("/admin/shortener/restore/%d", e.aLink), nil).Header().Get("Location"); loc != "/admin/shortener" {
+		t.Errorf("unarchive goes to %q", loc)
+	}
+	if l, _ := e.s.db.GetLink(1, e.aLink); l.LifecycleState != "active" {
+		t.Errorf("unarchive left the link %q", l.LifecycleState)
+	}
+}
+
+// The slug length is the owner's setting, kept in the database: a restart
+// (a new Server on the same database) keeps it, and new slugs follow it.
+func TestSlugLengthIsStoredAndOwnerOnly(t *testing.T) {
+	e := newIsoEnv(t)
+	rec := e.postForm(e.aCookie, "/admin/shortener/slug-length", url.Values{"slug_length": {"9"}})
+	if flashKey(rec) != "toast.link.length_set" || e.s.cfg.Slugs.Length != 9 {
+		t.Fatalf("owner set: %d %q, length %d", rec.Code, flashKey(rec), e.s.cfg.Slugs.Length)
+	}
+	if n, ok, err := e.s.db.SlugLength(); err != nil || !ok || n != 9 {
+		t.Fatalf("stored length %d %v %v", n, ok, err)
+	}
+
+	// "Restart": the config says 6 again; the stored value wins.
+	e.s.cfg.Slugs.Length = 6
+	e.s.loadStoredSettings()
+	if e.s.cfg.Slugs.Length != 9 {
+		t.Errorf("after a restart the length is %d", e.s.cfg.Slugs.Length)
+	}
+	if body := e.get(e.aCookie, "/admin/shortener").Body.String(); !strings.Contains(body, `name="slug_length" min="3" max="16" value="9"`) ||
+		!strings.Contains(body, "random 9-character slug") {
+		t.Error("the page does not show the stored length")
+	}
+	e.postForm(e.aCookie, "/admin/shortener/new", url.Values{"url": {"https://example.com/auto"}})
+	rows, _ := e.s.db.ListLinkRows(1, false)
+	found := false
+	for _, r := range rows {
+		if r.URL == "https://example.com/auto" {
+			found = true
+			if len(r.Slug) != 9 {
+				t.Errorf("auto slug %q is not 9 characters", r.Slug)
+			}
+		}
+	}
+	if !found {
+		t.Error("the auto-slug redirect was not created")
+	}
+
+	// Out of range is refused and changes nothing.
+	if rec := e.postForm(e.aCookie, "/admin/shortener/slug-length", url.Values{"slug_length": {"2"}}); flashKey(rec) != "toast.link.length_range" || e.s.cfg.Slugs.Length != 9 {
+		t.Errorf("length 2: %q, length %d", flashKey(rec), e.s.cfg.Slugs.Length)
+	}
+
+	// The second user neither sees nor changes it.
+	if body := e.get(e.bCookie, "/admin/shortener").Body.String(); strings.Contains(body, "slug-length") || strings.Contains(body, "Length of new slugs") {
+		t.Error("the slug length card is shown to the second user")
+	}
+	if rec := e.postForm(e.bCookie, "/admin/shortener/slug-length", url.Values{"slug_length": {"12"}}); rec.Code != http.StatusForbidden {
+		t.Errorf("second user's change: %d", rec.Code)
+	}
+	if n, _, _ := e.s.db.SlugLength(); n != 9 {
+		t.Errorf("stored length changed to %d by the second user", n)
+	}
+}
+
+// Free links stored with capitals (before slugs were lower-cased on save)
+// are lower-cased at start, unless that would collide with another link.
+func TestStoredSlugsAreLowerCasedAtStart(t *testing.T) {
+	e := newIsoEnv(t)
+	d := e.s.db
+	if _, err := d.CreateLink(1, "Warranty2", "/w", "admin", sql.NullInt64{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.CreateLink(1, "dup", "/a", "admin", sql.NullInt64{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.CreateLink(e.b.ID, "Dup", "/b", "admin", sql.NullInt64{}); err != nil {
+		t.Fatal(err)
+	}
+	e.s.loadStoredSettings()
+	if _, err := d.GetLinkBySlug(1, "warranty2"); err != nil {
+		t.Error("Warranty2 was not lower-cased")
+	}
+	if _, err := d.GetLinkBySlug(e.b.ID, "Dup"); err != nil {
+		t.Error("Dup was changed although dup exists")
+	}
+}
+
+// flashKey is the i18n key of the toast a response queued ("" for none).
+func flashKey(rec *httptest.ResponseRecorder) string {
+	parts := strings.Split(flashOf(rec), "|")
+	if len(parts) < 2 {
+		return ""
+	}
+	return parts[1]
 }

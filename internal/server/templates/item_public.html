@@ -1,0 +1,142 @@
+{{/* The finder's page: what a stranger sees after scanning an item's QR label
+     (found.go, renderItemGuest). .View is a *foundPage; the page never gets
+     the item record itself, only the guestItem the owner chose to show. */}}
+{{define "title"}}{{TF "found.title" .View.Item.Name}}{{end}}
+
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/found.css"}}">{{end}}
+{{define "scripts"}}<script src="{{asset "js/found.js"}}" defer></script>{{end}}
+
+{{define "guest-topbar-end"}}<nav class="lang-switch" aria-label="{{T "found.lang_label"}}">{{range .View.Langs}}<a href="{{.Href}}" hreflang="{{.Code}}" lang="{{.Code}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>{{end}}
+
+{{define "content"}}{{$p := .View}}{{$csrf := .CSRFToken}}
+<div class="finder">
+  {{if $p.Preview}}
+  <div class="alert s-info" role="status">
+    <span class="ico">{{template "icon-state" "s-info"}}</span>
+    <div>
+      <p class="a-title">{{T "found.preview_title"}}</p>
+      <p class="a-body">{{T "found.preview_body"}} <a href="{{$p.OwnerURL}}">{{T "found.preview_back"}}</a></p>
+    </div>
+  </div>
+  {{end}}
+
+  <section class="finder-id" aria-labelledby="item-name">
+    <p class="eyebrow">{{T "found.eyebrow"}}</p>
+    <h1 id="item-name" class="finder-name{{if gt (len $p.Item.Name) 48}} is-long{{end}}">{{$p.Item.Name}}</h1>
+    {{if $p.Item.Missing}}
+    <p class="finder-missing"><span class="pill s-warning"><span class="dot"></span>{{T "found.lost_word"}}</span> <span>{{T "found.lost_line"}}</span></p>
+    {{end}}
+    <dl class="facts finder-facts">
+      {{with $p.Item.Since}}<dt>{{T "found.since"}}</dt><dd class="lucio-data"><time datetime="{{.}}">{{.}}</time></dd>{{end}}
+      <dt>{{T "found.reference"}}</dt><dd class="lucio-data">{{$p.Ref}}</dd>
+    </dl>
+    {{with $p.Item.Note}}
+    <figure class="finder-note">
+      <figcaption class="lbl">{{T "found.owner_note"}}</figcaption>
+      <p>{{.}}</p>
+    </figure>
+    {{end}}
+  </section>
+
+  {{if eq $p.Alert "wait"}}
+  <div class="alert s-warning" role="status">
+    <span class="ico">{{template "icon-state" "s-warning"}}</span>
+    <div><p class="a-title">{{T "found.wait_title"}}</p><p class="a-body">{{T "found.wait"}}</p></div>
+  </div>
+  {{else if eq $p.Alert "wait_more"}}
+  <div class="alert s-warning" role="status">
+    <span class="ico">{{template "icon-state" "s-warning"}}</span>
+    <div><p class="a-title">{{T "found.wait_more_title"}}</p><p class="a-body">{{T "found.wait_more"}}</p></div>
+  </div>
+  {{else if eq $p.Alert "retry"}}
+  <div class="alert s-warning" role="status">
+    <span class="ico">{{template "icon-state" "s-warning"}}</span>
+    <div><p class="a-title">{{T "found.retry_title"}}</p><p class="a-body">{{if eq $p.Step "more"}}{{T "found.retry_more"}}{{else}}{{T "found.retry"}}{{end}}</p></div>
+  </div>
+  {{end}}
+
+  {{if eq $p.Step "ask"}}
+  <section class="card finder-act reveal" aria-labelledby="found-h">
+    <h2 id="found-h" class="lucio-h3">{{T "found.ask_title"}}</h2>
+    <p>{{T "found.ask_body"}}</p>
+    <form method="post" action="{{$p.Action}}" data-found-form>
+      <input type="hidden" name="csrf_token" value="{{$csrf}}">
+      {{with $p.LangPost}}<input type="hidden" name="lang" value="{{.}}">{{end}}
+      <div class="found-trap" aria-hidden="true"><label>{{T "found.trap"}} <input name="website" tabindex="-1" autocomplete="off"></label></div>
+      <button type="submit" class="btn primary block" data-sending="{{T "found.sending"}}"{{if $p.Preview}} disabled{{end}}>{{T "found.button"}}</button>
+    </form>
+    <p class="help">{{T "found.next_hint"}}</p>
+  </section>
+
+  {{else if eq $p.Step "more"}}
+  {{$followup := or $p.Token $p.Preview}}
+  {{if and $followup (eq $p.Alert "")}}
+  <div class="alert s-success" role="status">
+    <span class="ico">{{template "icon-state" "s-success"}}</span>
+    <div><p class="a-title" tabindex="-1" data-found-focus>{{T "found.thanks_title"}}</p><p class="a-body">{{T "found.thanks_body"}}</p></div>
+  </div>
+  {{end}}
+  <section class="card finder-act{{if and (eq $p.Alert "") (not $p.Form.EmailBad)}} reveal{{end}}" aria-labelledby="more-h">
+    <h2 id="more-h" class="lucio-h3">{{if $followup}}{{T "found.more_title"}}{{else}}{{T "found.ask_title"}}{{end}}</h2>
+    <form method="post" action="{{$p.Action}}" class="fields" data-found-form novalidate>
+      <input type="hidden" name="csrf_token" value="{{$csrf}}">
+      {{with $p.LangPost}}<input type="hidden" name="lang" value="{{.}}">{{end}}
+      {{with $p.Token}}<input type="hidden" name="report" value="{{.}}">{{end}}
+      <input type="hidden" name="gps_lat" data-found-gps="lat">
+      <input type="hidden" name="gps_lon" data-found-gps="lon">
+      <input type="hidden" name="gps_accuracy" data-found-gps="accuracy">
+      <div class="found-trap" aria-hidden="true"><label>{{T "found.trap"}} <input name="website" tabindex="-1" autocomplete="off"></label></div>
+      <div class="field">
+        <label for="found-message">{{T "found.message_label"}}</label>
+        <textarea id="found-message" name="message" class="ctl" rows="3" maxlength="600" placeholder="{{T "found.message_placeholder"}}">{{$p.Form.Message}}</textarea>
+      </div>
+      <fieldset class="field finder-contact">
+        <legend class="flabel">{{T "found.contact_heading"}}</legend>
+        <div class="two">
+          <div class="field">
+            <label for="found-phone">{{T "found.phone_label"}}</label>
+            <input id="found-phone" name="phone" type="tel" class="ctl" maxlength="32" autocomplete="tel" inputmode="tel" value="{{$p.Form.Phone}}">
+          </div>
+          <div class="field{{if $p.Form.EmailBad}} error{{end}}">
+            <label for="found-email">{{T "found.email_label"}}</label>
+            <input id="found-email" name="email" type="email" class="ctl" maxlength="254" autocomplete="email" inputmode="email" value="{{$p.Form.Email}}"{{if $p.Form.EmailBad}} aria-invalid="true" aria-describedby="found-email-err"{{end}}>
+            {{if $p.Form.EmailBad}}<p class="help err" id="found-email-err">{{T "found.email_bad"}}</p>{{end}}
+          </div>
+        </div>
+      </fieldset>
+      <div class="field finder-locate" hidden data-found-locate-wrap>
+        <div class="row">
+          <button type="button" class="btn secondary" data-found-locate
+            data-locating="{{T "found.locating"}}" data-located="{{T "found.located"}}" data-done-label="{{T "found.locate_done"}}"
+            data-denied="{{T "found.locate_denied"}}">{{template "icon-map-pin"}}<span data-found-locate-label>{{T "found.locate_button"}}</span></button>
+        </div>
+        <p class="status-line" aria-live="polite" data-found-locate-status></p>
+      </div>
+      <button type="submit" class="btn primary block" data-sending="{{T "found.sending"}}"{{if $p.Preview}} disabled{{end}}>{{if $followup}}{{T "found.more_button"}}{{else}}{{T "found.button"}}{{end}}</button>
+    </form>
+  </section>
+
+  {{else if eq $p.Step "done"}}
+  <div class="alert s-success" role="status">
+    <span class="ico">{{template "icon-state" "s-success"}}</span>
+    <div><p class="a-title" tabindex="-1" data-found-focus>{{T "found.more_thanks"}}</p><p class="a-body">{{T "found.more_thanks_body"}}</p></div>
+  </div>
+
+  {{else}}
+  <div class="alert s-success" role="status">
+    <span class="ico">{{template "icon-state" "s-success"}}</span>
+    <div><p class="a-title" tabindex="-1" data-found-focus>{{T "found.thanks_title"}}</p><p class="a-body">{{T "found.sent_body"}}</p></div>
+  </div>
+  {{end}}
+
+  {{with $p.Contact}}
+  <p class="finder-direct"><span class="finder-direct-label">{{T "found.direct"}}</span> <span class="finder-direct-value">{{range .}}{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{end}}</span></p>
+  {{end}}
+
+  <p class="help finder-privacy">{{T "found.privacy"}}</p>
+
+  {{if not $p.Preview}}
+  <p class="finder-foot"><a href="{{$p.SignIn}}">{{T "found.owner_sign_in"}}</a></p>
+  {{end}}
+</div>
+{{end}}

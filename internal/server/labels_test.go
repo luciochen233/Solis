@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -383,46 +384,134 @@ func TestLabelFailuresAreDistinct(t *testing.T) {
 	}
 }
 
-// The print controls appear only when a label service is configured, and the
-// dialog's text block is valid JSON in the page.
+// The print dialog comes with the Labels page when a label service is
+// configured, with its strings (all translated) and labels.js. Without a
+// service the page has no dialog and no printer button, but labels.js still
+// loads, so the print event can say that printing is off.
 func TestLabelControlsInPages(t *testing.T) {
-	textBlock := regexp.MustCompile(`(?s)<script type="application/json" id="label-text">(.*?)</script>`)
+	i18nBlock := regexp.MustCompile(`(?s)<script type="application/json" data-i18n>(.*?)</script>`)
 
 	s, _ := labelTestServer(t, nil)
-	_, slug := addItem(t, s, "Blue umbrella")
+	addItem(t, s, "Blue umbrella")
 	cookie := sessionCookie(t, s)
+	mux := s.routes()
 
-	rec := get(publicMux(s), "/default-room/"+slug, cookie)
-	body := rec.Body.String()
-	if !strings.Contains(body, "data-print-label=") || !strings.Contains(body, `id="label-dialog"`) {
-		t.Error("item page: no print button or dialog")
+	body := get(mux, "/admin/print", cookie).Body.String()
+	for _, want := range []string{`id="label-dialog"`, "data-label-batch", "data-label-item", "js/labels.js", "css/labels.css", "Blue umbrella"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("Labels page lacks %q", want)
+		}
 	}
-	match := textBlock.FindStringSubmatch(body)
-	var texts map[string]string
-	if match == nil || json.Unmarshal([]byte(match[1]), &texts) != nil || texts["job_unconfirmed"] == "" {
-		t.Errorf("dialog text block is missing or not JSON: %v", match)
+	texts := map[string]string{}
+	for _, m := range i18nBlock.FindAllStringSubmatch(body, -1) {
+		var block map[string]string
+		if err := json.Unmarshal([]byte(m[1]), &block); err != nil {
+			t.Fatalf("an i18n block is not JSON: %v", err)
+		}
+		for k, v := range block {
+			texts[k] = v
+		}
+	}
+	for _, key := range []string{"labels.job.unconfirmed", "labels.looked", "labels.state.unconfirmed", "labels.off", "print.selected"} {
+		if texts[key] == "" || texts[key] == key {
+			t.Errorf("string %q is missing from the page", key)
+		}
 	}
 	for key, value := range texts {
-		if strings.HasPrefix(value, "labels.") {
+		if strings.HasPrefix(value, "labels.") || strings.HasPrefix(value, "print.") {
 			t.Errorf("text %q has no translation", key)
 		}
 	}
-
-	rec = httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/admin", nil)
-	req.AddCookie(cookie)
-	s.requireAuth(s.handleAdminItems)(rec, req)
-	if body := rec.Body.String(); !strings.Contains(body, `class="label-select"`) || !strings.Contains(body, `id="label-print-selected"`) {
-		t.Error("items list: no selection boxes or print button")
+	if strings.Contains(body, "style=") || strings.Contains(body, "onclick") {
+		t.Error("inline style or handler on the Labels page")
 	}
 
-	// A guest sees none of it, and neither does an admin without a target.
-	if body := get(publicMux(s), "/default-room/"+slug).Body.String(); strings.Contains(body, "label-dialog") || strings.Contains(body, "data-print-label") {
-		t.Error("guest page shows label controls")
-	}
 	plain := webTestServer(t, nil)
-	_, slug = addItem(t, plain, "Blue umbrella")
-	if body := get(publicMux(plain), "/default-room/"+slug, sessionCookie(t, plain)).Body.String(); strings.Contains(body, "label-dialog") || strings.Contains(body, "data-print-label") {
-		t.Error("label controls shown although no label service is configured")
+	addItem(t, plain, "Blue umbrella")
+	body = get(plain.routes(), "/admin/print", sessionCookie(t, plain)).Body.String()
+	if strings.Contains(body, `id="label-dialog"`) || strings.Contains(body, "data-label-batch") {
+		t.Error("label printer controls shown although no label service is configured")
+	}
+	if !strings.Contains(body, "js/labels.js") || !strings.Contains(body, "No label printer is set up") || !strings.Contains(body, "data-label-sheet") {
+		t.Error("without a service: no labels.js (for the toast), no note or no sheet button")
+	}
+}
+
+// The Labels page filters on the server too (no JS): name, a location with
+// everything under it, and a tag.
+func TestLabelsPageFilters(t *testing.T) {
+	e := newIsoEnv(t)
+	shelfItem, err := e.s.db.CreateItem(1, &db.Item{Name: "Zebra level", Quantity: 1, Status: "In Use",
+		LocationID: sql.NullInt64{Int64: e.aShelf, Valid: true}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.s.syncItemShortlink(1, shelfItem.ID, e.aShelf)
+
+	rows := func(query string) string {
+		t.Helper()
+		rec := e.get(e.aCookie, "/admin/print"+query)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: %d", query, rec.Code)
+		}
+		var names []string
+		for _, m := range regexp.MustCompile(`data-label-row data-name="([^"]*)"`).FindAllStringSubmatch(rec.Body.String(), -1) {
+			names = append(names, m[1])
+		}
+		return strings.Join(names, ",")
+	}
+	if got := rows("?q=SOCKET"); got != "zebra socket set" {
+		t.Errorf("q=SOCKET: %q", got)
+	}
+	if got := rows(fmt.Sprintf("?location=%d", e.aGarage)); !strings.Contains(got, "zebra level") || !strings.Contains(got, "zebra wrench") {
+		t.Errorf("garage and what is under it: %q", got)
+	}
+	if got := rows(fmt.Sprintf("?location=%d", e.aShelf)); got != "zebra level" {
+		t.Errorf("shelf: %q", got)
+	}
+	if got := rows(fmt.Sprintf("?tag=%d", e.aTag)); got != "zebra wrench" {
+		t.Errorf("tag: %q", got)
+	}
+	if body := e.get(e.aCookie, "/admin/print?q=nothing-matches").Body.String(); !strings.Contains(body, "No items match these filters.") {
+		t.Error("no empty state for filters that match nothing")
+	}
+}
+
+// The printable sheet prints the ticked items (or every listed one); an item
+// without a link yet gets one, so every label has a code.
+func TestLabelsSheet(t *testing.T) {
+	e := newIsoEnv(t)
+	bare, err := e.s.db.CreateItem(1, &db.Item{Name: "Zebra tape", Quantity: 1, Status: "In Use",
+		LocationID: sql.NullInt64{Int64: e.aGarage, Valid: true}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.db.GetLinkByItemID(1, bare.ID); err == nil {
+		t.Fatal("the test item already has a link")
+	}
+
+	body := e.get(e.aCookie, fmt.Sprintf("/admin/print?view=sheet&id=%d&id=%d", bare.ID, e.aItem)).Body.String()
+	link, err := e.s.db.GetLinkByItemID(1, bare.ID)
+	if err != nil {
+		t.Fatal("the sheet did not give the item a link")
+	}
+	for _, want := range []string{"Zebra tape", "Zebra wrench", "/admin/qr/" + link.Slug, "/admin/qr/" + e.aSlug, "2 labels", "data-print-page"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("sheet lacks %q", want)
+		}
+	}
+	if strings.Contains(body, "Zebra socket set") {
+		t.Error("the sheet prints an item that was not ticked")
+	}
+	// No ids: the whole filtered list.
+	body = e.get(e.aCookie, "/admin/print?view=sheet&q=socket").Body.String()
+	if !strings.Contains(body, "Zebra socket set") || strings.Contains(body, "Zebra wrench") || !strings.Contains(body, `href="/admin/print?q=socket"`) {
+		t.Errorf("sheet of the filtered list is wrong, or Back to labels loses the filter: socket %v wrench %v back %v",
+			strings.Contains(body, "Zebra socket set"), strings.Contains(body, "Zebra wrench"), strings.Contains(body, `href="/admin/print?q=socket"`))
+	}
+	// Another user's ids print nothing of A's.
+	body = e.get(e.bCookie, fmt.Sprintf("/admin/print?view=sheet&id=%d", e.aItem)).Body.String()
+	if strings.Contains(body, "Zebra") {
+		t.Error("B's sheet shows A's item")
 	}
 }

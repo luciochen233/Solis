@@ -1,0 +1,39 @@
+/* The owner's Found reports page (found_reports.html): one card per report, open ones first.
+   Cards at most 760px wide, left-aligned in the content column. Kit variables only. */
+
+.reports { max-width: 760px; display: grid; gap: var(--lucio-space-5); }
+.report-section { display: grid; gap: var(--lucio-space-3); }
+.report-section .section-head { margin-bottom: 0; }
+.report-list { display: grid; gap: var(--lucio-space-4); }
+details.report-handled > summary { margin-bottom: var(--lucio-space-4); }
+
+.report { display: grid; gap: var(--lucio-space-4); }
+.report-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--lucio-space-3); }
+.report-item { font-size: 20px; line-height: 1.3; overflow-wrap: anywhere; min-width: 0; }
+.report-item a { color: var(--fg); text-decoration-color: var(--border-strong); }
+.report-item a:hover { text-decoration-color: var(--accent-fg); }
+.report-head .pill { flex: none; margin-top: 2px; }
+.report-when { color: var(--fg-muted); margin-top: calc(-1 * var(--lucio-space-2)); }
+.report-ago:not(:empty)::before { content: " · "; }
+
+.report-msg { margin: 0; padding-left: var(--lucio-space-4); border-left: 2px solid var(--border-strong); white-space: pre-wrap; overflow-wrap: anywhere; }
+.report-none { color: var(--fg-muted); }
+.report-facts dd { min-width: 0; }
+.report-tech { padding-top: var(--lucio-space-3); }
+.report-tech > summary { margin-bottom: 0; }
+.report-tech[open] > summary { margin-bottom: var(--lucio-space-3); }
+.report-tech .lucio-data { overflow-wrap: anywhere; }
+
+.report-foot { justify-content: space-between; flex-wrap: wrap; margin-top: 0; }
+.report-reach, .report-manage { display: flex; flex-wrap: wrap; gap: var(--lucio-space-2); }
+.report-manage { margin-left: auto; }
+.report-manage form { margin: 0; }
+
+/* A handled report reads as done: muted name, no change to its controls. */
+.report.is-handled .report-item a { color: var(--fg-muted); }
+
+@media (max-width: 479px) {
+  .report-head { flex-wrap: wrap; gap: var(--lucio-space-2); }
+  .report .facts { column-gap: var(--lucio-space-3); }
+  .report-manage { margin-left: 0; }
+}

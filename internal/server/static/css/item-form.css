@@ -1,0 +1,99 @@
+/* Item form, new and edit (item_form.html). Kit variables only; on top of lucio.css and solis.css. */
+
+.data-line { font: 400 12px/1.4 var(--lucio-font-mono); letter-spacing: 0.04em; color: var(--fg-muted); margin: 0; }
+.form-head .crumb a { color: inherit; text-decoration: none; }
+.form-head .crumb a:hover { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; }
+.form-head h1 { overflow-wrap: anywhere; }
+
+/* ---- layout: the item on the left, its files on the right (stacked under 900px) */
+.item-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--lucio-space-5); align-items: start; }
+.form-main, .form-side { display: grid; gap: var(--lucio-space-5); align-content: start; min-width: 0; }
+.form-side { position: sticky; top: var(--lucio-space-5); }
+@media (max-width: 899px) {
+  .item-form { grid-template-columns: minmax(0, 1fr); }
+  .form-side { position: static; grid-row: 2; }
+  .form-main > .more { order: 1; }
+}
+
+.sec-title { margin: 0 0 var(--lucio-space-4); }
+.sec-help { margin: calc(-1 * var(--lucio-space-3)) 0 var(--lucio-space-4); }
+.card > .fields { gap: var(--lucio-space-5); }
+.label-row { display: flex; align-items: center; justify-content: space-between; gap: var(--lucio-space-3); min-height: 24px; }
+.label-row label { font: 500 11px/1.4 var(--lucio-font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--fg-muted); }
+.label-row .link-button { font-size: 14px; }
+.counter { font: 400 12px/1.4 var(--lucio-font-mono); letter-spacing: 0.04em; color: var(--fg-muted); }
+.counter.near { color: var(--fg); }
+
+/* The field the item page links to (#birthday) */
+.field.is-target { box-shadow: -2px 0 0 0 var(--accent-fg); padding-left: var(--lucio-space-3); margin-left: calc(-1 * var(--lucio-space-3) - 2px); }
+
+/* ---- tags: a wrap of checkboxes, no colours */
+fieldset.field { border: 0; margin: 0; padding: 0; min-width: 0; }
+fieldset.field legend { padding: 0; margin-bottom: var(--lucio-space-2); }
+.tag-checks { display: flex; flex-wrap: wrap; gap: var(--lucio-space-2) var(--lucio-space-5); }
+.tag-checks .check { min-height: 32px; }
+
+/* ---- More details */
+.more > summary { display: flex; align-items: center; gap: var(--lucio-space-2); flex-wrap: wrap; list-style: none; cursor: pointer; padding: var(--lucio-space-2) var(--lucio-space-3); margin: 0 calc(-1 * var(--lucio-space-3)); border-radius: var(--lucio-radius-sm); font-weight: 600; transition: background-color var(--lucio-motion-fast) var(--lucio-ease-standard); }
+.more > summary::-webkit-details-marker { display: none; }
+.more > summary:hover { background: var(--hover-wash); }
+.more > summary:focus-visible { outline: 2px solid var(--accent-fg); outline-offset: 2px; }
+.more .more-hint { font-weight: 400; font-size: 14px; color: var(--fg-muted); }
+.more .more-chev { display: inline-flex; color: var(--fg-muted); }
+.more[open] .more-chev svg { transform: rotate(90deg); }
+.more-body { display: grid; gap: var(--lucio-space-5); margin-top: var(--lucio-space-4); }
+.grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--lucio-space-4); align-items: start; }
+@media (max-width: 1199px) { .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 479px) { .grid-4 { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---- photo and receipt */
+.file-card { display: grid; gap: var(--lucio-space-3); }
+.file-card .sec-title { margin-bottom: var(--lucio-space-1); }
+.thumb-box { display: grid; }
+.thumb { display: block; width: 100%; max-height: 240px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--lucio-radius-sm); background: var(--bg-2); border: 1px solid var(--border); }
+.thumb-empty { display: grid; place-items: center; aspect-ratio: 4 / 3; max-height: 240px; margin: 0; border: 1px dashed var(--border-strong); border-radius: var(--lucio-radius-sm); color: var(--fg-muted); font-size: 14px; }
+.thumb-empty.small { aspect-ratio: auto; min-height: 64px; }
+.receipt-row { border-top: 0; padding: 0; }
+.receipt-row a { font-size: 14px; }
+.file-actions { gap: var(--lucio-space-3); }
+.file-input:focus-visible + label.btn { outline: 2px solid var(--accent-fg); outline-offset: 2px; }
+.file-actions label.btn { cursor: pointer; }
+.remove-check { font-size: 14px; }
+.file-info { overflow-wrap: anywhere; }
+
+/* ---- catalog picker (new item): category, item and brand as rows of chips */
+.picker { display: grid; gap: var(--lucio-space-4); margin-bottom: var(--lucio-space-5); }
+.picker-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--lucio-space-4); }
+.picker-head .help { margin-top: var(--lucio-space-1); }
+.picker-head .lbl { margin: 0; }
+.picker-head .link-button { white-space: nowrap; }
+.picker-search { position: relative; max-width: 32rem; }
+.picker-results { left: 0; right: 0; max-height: 18rem; overflow-y: auto; }
+.picker-results .menu-item .sub { margin-left: auto; font: 400 12px/1.4 var(--lucio-font-mono); letter-spacing: 0.04em; color: var(--fg-muted); }
+.picker-results .menu-item[aria-selected="true"] { background: var(--hover-wash); outline: 2px solid var(--accent-fg); outline-offset: -2px; }
+.picker-results .none { padding: 6px var(--lucio-space-3); color: var(--fg-muted); font-size: 14px; }
+.picker-rows { display: grid; gap: var(--lucio-space-3); }
+.picker-row { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: var(--lucio-space-3); align-items: start; }
+.picker-row > .lbl { padding-top: 6px; }
+.picker-row .chip { min-height: 32px; }
+.picker-foot { display: grid; gap: var(--lucio-space-2); padding-top: var(--lucio-space-4); border-top: 1px solid var(--border); }
+.picker-foot .row { gap: var(--lucio-space-2); }
+.picker-pick { margin: 0; }
+@media (max-width: 639px) {
+  .picker-row { grid-template-columns: minmax(0, 1fr); gap: var(--lucio-space-2); }
+  .picker-row > .lbl { padding-top: 0; }
+  .picker-row .chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: var(--lucio-space-1); scrollbar-width: thin; }
+  .picker-row .chip { flex: none; min-height: 36px; }
+}
+
+/* ---- the save bar: under the head on desktop while dirty; fixed to the bottom on phones */
+.form-savebar { grid-column: 1 / -1; }
+.item-form > .form-savebar { order: -1; }
+@media (max-width: 767px) {
+  .item-form > .form-savebar { position: fixed; left: var(--lucio-space-4); right: var(--lucio-space-4); top: auto; bottom: calc(var(--lucio-space-4) + env(safe-area-inset-bottom)); margin: 0; }
+  .item-form.is-dirty { padding-bottom: var(--lucio-space-10); }
+}
+.form-savebar .msg { min-width: 0; }
+
+/* Submitting: the buttons stay put, read "Saving…" and take no second click */
+.btn[aria-disabled="true"] { opacity: 0.6; pointer-events: none; }

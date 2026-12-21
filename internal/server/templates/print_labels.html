@@ -1,51 +1,124 @@
 {{define "title"}}{{T "app.title.print"}}{{end}}
 
-{{define "content"}}
-<div class="page-header">
-    <div class="page-title">
-        <h1>{{T "print.title"}}</h1>
-        <p>{{T "print.subtitle"}}</p>
-    </div>
-    <div style="display: flex; gap: 0.5rem;">
-        <button onclick="window.print()" class="btn btn-primary">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width:18px;height:18px;">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0110.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0a2.25 2.25 0 01-2.247 2.118H8.587A2.25 2.25 0 016.34 18m11.32 0h.008v.008h-.008V18zm-12 0h.008v.008h-.008V18zm0-11.25h12.75c.621 0 1.125.504 1.125 1.125v1.5c0 .621-.504 1.125-1.125 1.125H5.66c-.621 0-1.125-.504-1.125-1.125v-1.5c0-.621.504-1.125 1.125-1.125z" />
-            </svg>
-            {{T "print.print_sheet"}}
-        </button>
-        <a href="/admin/items" class="btn btn-secondary">{{T "print.back_to_assets"}}</a>
-    </div>
-</div>
+{{define "head"}}<link rel="stylesheet" href="{{asset "css/labels.css"}}">{{end}}
+{{define "scripts"}}<script src="{{asset "js/print-labels.js"}}" defer></script>{{end}}
 
-<div class="card" style="margin-bottom: 2rem;">
-    <h3 style="font-weight: 700; margin-bottom: 0.5rem; color: var(--color-brand-primary);">{{T "print.guidelines_title"}}</h3>
-    <ul style="margin-left: 1.5rem; color: var(--color-text-muted); font-size: 0.95rem; display: flex; flex-direction: column; gap: 0.25rem;">
-        <li>{{T "print.guideline_margins"}}</li>
-        <li>{{T "print.guideline_graphics"}}</li>
-        <li>{{T "print.guideline_size"}}</li>
-    </ul>
+{{define "content"}}{{$v := .View}}
+{{if $v.Sheet}}
+<div class="page-head">
+  <div>
+    <h1>{{T "print.sheet_title"}}</h1>
+    <p class="data">{{Tn "print.sheet_count" (len $v.Labels)}}</p>
+  </div>
+  <div class="actions">
+    {{if $v.Labels}}<button class="btn primary" type="button" data-print-page>{{template "icon-printer"}}{{T "print.print"}}</button>{{end}}
+    <a class="btn secondary" href="{{$v.BackHref}}">{{T "print.back"}}</a>
+  </div>
 </div>
-
-<!-- Dynamic Printable Grid -->
-<div class="print-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 20px; padding: 10px; background-color: white; border: 1px solid var(--color-border); border-radius: var(--radius-md);">
-    {{if .Items}}
-        {{range .Items}}
-            {{if .ShortSlug}}
-                <div class="print-label-item" style="border: 1px dashed var(--lucio-paper-3); border-radius: var(--radius-sm); padding: 1rem; text-align: center; background-color: white; display: flex; flex-direction: column; align-items: center; justify-content: space-between; aspect-ratio: 1/1;">
-                    <div class="print-label-name" style="font-weight: 700; font-size: 0.95rem; color: var(--lucio-graphite); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%;" title="{{.Name}}">
-                        {{.Name}}
-                    </div>
-                    <img class="print-label-qr" src="/admin/qr/{{.ShortSlug}}" alt="QR Code" style="width: 110px; height: 110px; margin: 0.5rem 0; border: 1px solid var(--lucio-paper-3); padding: 2px;">
-                    <div class="print-label-slug" style="font-family: var(--font-mono); font-size: 0.8rem; color: var(--lucio-ash); font-weight: 600;">
-                        s/{{.ShortSlug}}
-                    </div>
-                </div>
-            {{end}}
-        {{end}}
-    {{else}}
-        <div style="grid-column: 1/-1; text-align: center; color: var(--lucio-ash); padding: 4rem 1rem;">
-            {{T "print.empty"}}
-        </div>
-    {{end}}
+{{if $v.Labels}}
+<p class="help sheet-help">{{T "print.sheet_help"}}</p>
+<div class="paper sheet">
+  <ul class="sheet-grid">
+  {{range $v.Labels}}
+    <li class="sheet-label">
+      <p class="sheet-name">{{.Name}}</p>
+      <img class="sheet-qr" src="/admin/qr/{{.Slug}}" alt="" width="256" height="256" loading="lazy">
+      <p class="sheet-slug">s/{{.Slug}}</p>
+    </li>
+  {{end}}
+  </ul>
+</div>
+{{else}}
+<div class="empty">
+  <p>{{T "print.sheet_empty"}}</p>
+  <a class="btn secondary" href="/admin/print">{{T "print.clear_filters"}}</a>
 </div>
 {{end}}
+
+{{else}}
+<div class="labels-page">
+<div class="page-head">
+  <div>
+    <h1>{{T "print.title"}}</h1>
+    <p>{{T "print.subtitle"}}</p>
+  </div>
+</div>
+
+{{if not $v.Total}}
+<div class="empty">
+  <p>{{T "print.empty"}}</p>
+  <a class="btn primary" href="/admin/items/new">{{template "icon-plus"}}{{T "print.add_item"}}</a>
+</div>
+{{else}}
+<form id="labels-form" method="get" action="/admin/print" data-labels-form>
+  <div class="filter-bar" role="search">
+    <div class="search">
+      <label class="visually-hidden" for="labels-q">{{T "print.search"}}</label>
+      <input class="ctl" id="labels-q" type="search" name="q" value="{{$v.Query}}" placeholder="{{T "print.search"}}" autocomplete="off" data-labels-filter>
+    </div>
+    <label class="visually-hidden" for="labels-location">{{T "print.location"}}</label>
+    <div class="sel"><select class="ctl" id="labels-location" name="location" data-labels-filter>
+      <option value="">{{T "print.all_locations"}}</option>
+      {{range $v.Places}}<option value="{{.ID}}"{{if eq .ID $v.Location}} selected{{end}}>{{.Path}}</option>{{end}}
+    </select>{{template "sel-chevron"}}</div>
+    {{if $v.Tags}}
+    <label class="visually-hidden" for="labels-tag">{{T "print.tag"}}</label>
+    <div class="sel"><select class="ctl" id="labels-tag" name="tag" data-labels-filter>
+      <option value="">{{T "print.all_tags"}}</option>
+      {{range $v.Tags}}<option value="{{.ID}}"{{if eq .ID $v.Tag}} selected{{end}}>{{.Name}}</option>{{end}}
+    </select>{{template "sel-chevron"}}</div>
+    {{end}}
+    <button class="btn secondary" type="submit" data-js-hide>{{T "print.filter"}}</button>
+    <a class="link-button" href="/admin/print" data-labels-clear data-labels-clear-bar{{if not $v.Filtered}} hidden{{end}}>{{T "print.clear_filters"}}</a>
+  </div>
+
+  {{if not .LabelPrinting}}<p class="help labels-note">{{T "print.no_printer"}}</p>{{end}}
+
+  <div class="labels-bar" role="region" aria-label="{{T "print.selection"}}">
+    {{if $v.Rows}}<label class="check"><input type="checkbox" data-label-select-all>{{template "check-box"}}{{T "print.select_all"}}</label>{{end}}
+    <p class="msg" data-label-count aria-live="polite">{{Tn "print.count" (len $v.Rows)}}</p>
+    <div class="row">
+      {{if .LabelPrinting}}<button type="button" class="btn primary" data-label-batch disabled>{{template "icon-printer"}}<span class="long">{{T "print.print_printer"}}</span><span class="short">{{T "print.print_printer_short"}}</span></button>{{end}}
+      <button type="submit" class="btn secondary" name="view" value="sheet" data-label-sheet>{{template "icon-labels-file-text"}}<span class="long">{{T "print.print_sheet"}}</span><span class="short">{{T "print.print_sheet_short"}}</span></button>
+    </div>
+  </div>
+
+  {{if $v.Rows}}
+  <div class="tw">
+    <div class="card tcard">
+      <table class="labels-table">
+        <thead>
+          <tr>
+            <th scope="col" class="pick"><span class="visually-hidden">{{T "print.col.select"}}</span></th>
+            <th scope="col">{{T "print.col.name"}}</th>
+            <th scope="col">{{T "print.col.location"}}</th>
+            <th scope="col">{{T "print.col.link"}}</th>
+          </tr>
+        </thead>
+        <tbody>
+        {{range $v.Rows}}
+          <tr data-label-row data-name="{{.Search}}" data-places="{{.Places}}" data-tags="{{.TagIDs}}">
+            <td class="pick" data-label="{{T "print.col.select"}}"><label class="check"><input type="checkbox" name="id" value="{{.ID}}" data-label-item aria-label="{{TF "print.select_item" .Name}}">{{template "check-box"}}</label></td>
+            <td class="name">{{if .Href}}<a href="{{.Href}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{if .Archived}}<span class="tag">{{T "print.archived"}}</span>{{end}}</td>
+            <td class="dim" data-label="{{T "print.col.location"}}">{{if .Path}}{{.Path}}{{else}}{{T "print.no_location"}}{{end}}</td>
+            <td class="dim link" data-label="{{T "print.col.link"}}">{{if .Slug}}s/{{.Slug}}{{else}}<span class="muted">{{T "print.no_link"}}</span>{{end}}</td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {{end}}
+  <div class="empty labels-none" data-labels-none{{if $v.Rows}} hidden{{end}}>
+    <p>{{T "print.empty_filtered"}}</p>
+    <a class="btn secondary" href="/admin/print" data-labels-clear>{{T "print.clear_filters"}}</a>
+  </div>
+</form>
+<script type="application/json" data-i18n>{{TMap "print."}}</script>
+{{end}}
+</div>
+{{template "label_dialog" .}}
+{{end}}
+{{end}}
+
+{{define "icon-labels-file-text"}}<svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>{{end}}

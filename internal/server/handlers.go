@@ -177,15 +177,18 @@ func (s *Server) handleShortRedirect(w http.ResponseWriter, r *http.Request) {
 		if s.gateGuest(w, r, s.cfg.Server.PublicItems) {
 			return
 		}
-		if !s.viewerOwns(r, link.UserID) {
+		if owner := s.viewerOwns(r, link.UserID); !owner || wantsGuestPreview(r) {
 			// A guest (or another user) gets the item's card right here: the
 			// link's target names the item's location, so it is never sent.
+			// The owner gets the same card with ?as=guest (a preview, found.go).
 			item, err := s.db.GetItem(link.UserID, link.ItemID.Int64)
-			if err != nil || item.LifecycleState == "removed" || !s.cfg.Server.PublicItems {
+			if err != nil || item.LifecycleState == "removed" || (!s.cfg.Server.PublicItems && !owner) {
 				s.render404(w, r)
 				return
 			}
-			_ = s.db.IncrementLinkClicks(link.Slug)
+			if !owner {
+				_ = s.db.IncrementLinkClicks(link.Slug)
+			}
 			s.renderItemGuest(w, r, item, link.Slug)
 			return
 		}
@@ -364,7 +367,8 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAdminItems(w http.ResponseWriter, r *http.Request) {
 	csrf := s.csrfToken(w, r)
 	uid := uid(r)
-	showRemoved := r.URL.Query().Get("show_removed") == "1"
+	q := r.URL.Query()
+	showRemoved := q.Get("show_removed") == "1"
 	locations, _ := s.db.ListLocations(uid, showRemoved)
 	tags, _ := s.db.ListTags(uid, showRemoved)
 
@@ -374,10 +378,10 @@ func (s *Server) handleAdminItems(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 2. LIST ALL ITEMS MODE (With filter / search criteria)
-	searchQuery := r.URL.Query().Get("search")
-	statusQuery := r.URL.Query().Get("status")
-	locationQuery := r.URL.Query().Get("location")
-	tagQuery := r.URL.Query().Get("tag")
+	searchQuery := strings.TrimSpace(q.Get("search"))
+	statusQuery := q.Get("status")
+	locationQuery := q.Get("location")
+	tagQuery := q.Get("tag")
 
 	allItems, err := s.db.ListItems(uid, showRemoved)
 	if err != nil {
@@ -397,11 +401,12 @@ func (s *Server) handleAdminItems(w http.ResponseWriter, r *http.Request) {
 		tagFilterID, _ = strconv.ParseInt(tagQuery, 10, 64)
 	}
 
+	needle := strings.ToLower(searchQuery)
 	for _, item := range allItems {
-		matchesSearch := searchQuery == "" ||
-			strings.Contains(strings.ToLower(item.Name), strings.ToLower(searchQuery)) ||
-			strings.Contains(strings.ToLower(item.ModelNumber), strings.ToLower(searchQuery)) ||
-			strings.Contains(strings.ToLower(item.SerialNumber), strings.ToLower(searchQuery))
+		matchesSearch := needle == "" ||
+			strings.Contains(strings.ToLower(item.Name), needle) ||
+			strings.Contains(strings.ToLower(item.ModelNumber), needle) ||
+			strings.Contains(strings.ToLower(item.SerialNumber), needle)
 
 		matchesStatus := statusQuery == "" || item.Status == statusQuery
 
@@ -423,6 +428,64 @@ func (s *Server) handleAdminItems(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	view := itemsListView{Total: len(allItems), Locations: locationOptions(locations), Tags: tags, HasAnyItems: len(allItems) > 0}
+	paths := map[int64]string{}
+	for _, o := range view.Locations {
+		paths[o.ID] = o.Path
+	}
+	for _, it := range filteredItems {
+		row := itemRow{Item: it, URL: itemURL(it)}
+		if it.LocationID.Valid {
+			row.LocationPath = paths[it.LocationID.Int64]
+			if row.LocationPath == "" && it.LocationName.Valid {
+				row.LocationPath = it.LocationName.String
+			}
+		}
+		if len(it.Tags) > 0 {
+			row.FirstTag = it.Tags[0].Name
+		}
+		view.Rows = append(view.Rows, row)
+	}
+	// Chips for the filters that are set, each linking to the list without it.
+	if searchQuery != "" {
+		view.Filters = append(view.Filters, activeFilter{Label: s.i18n.T("assets.filter.search"), Value: searchQuery, Clear: listURLWithout(q, "search")})
+	}
+	if statusQuery != "" {
+		v := statusQuery
+		if validStatus(statusQuery) {
+			v = s.i18n.T(statusKey(statusQuery))
+		}
+		view.Filters = append(view.Filters, activeFilter{Label: s.i18n.T("assets.filter.status"), Value: v, Clear: listURLWithout(q, "status")})
+		view.MoreCount++
+	}
+	if locationQuery != "" {
+		v := paths[locFilterID]
+		if v == "" {
+			v = locationQuery
+		}
+		view.Filters = append(view.Filters, activeFilter{Label: s.i18n.T("assets.filter.location"), Value: v, Clear: listURLWithout(q, "location")})
+		view.MoreCount++
+	}
+	if tagQuery != "" {
+		v := tagQuery
+		for _, t := range tags {
+			if t.ID == tagFilterID {
+				v = t.Name
+			}
+		}
+		view.Filters = append(view.Filters, activeFilter{Label: s.i18n.T("assets.filter.tag"), Value: v, Clear: listURLWithout(q, "tag")})
+		view.MoreCount++
+	}
+	if showRemoved {
+		view.Filters = append(view.Filters, activeFilter{Label: s.i18n.T("common.show_removed"), Clear: listURLWithout(q, "show_removed")})
+		view.MoreCount++
+	}
+	view.Filtered = searchQuery != "" || statusQuery != "" || locationQuery != "" || tagQuery != ""
+	view.ListURL = "/admin/items"
+	if e := q.Encode(); e != "" {
+		view.ListURL += "?" + e
+	}
+
 	data := PageData{
 		CSRFToken:        csrf,
 		ActiveNav:        "assets",
@@ -434,9 +497,10 @@ func (s *Server) handleAdminItems(w http.ResponseWriter, r *http.Request) {
 		SelectedLocation: locFilterID,
 		SelectedTag:      tagFilterID,
 		ShowRemoved:      showRemoved,
+		View:             view,
 	}
 
-	s.render(w, r, "items.html", data)
+	s.render(w, r, "items_list.html", data)
 }
 
 // redirectItemView answers the old ?view=<id> URLs (on /admin and
@@ -485,23 +549,23 @@ func (s *Server) redirectItemView(w http.ResponseWriter, r *http.Request, uid in
 }
 
 func (s *Server) handleItemNew(w http.ResponseWriter, r *http.Request) {
-	locations, _ := s.db.ListLocations(uid(r), false)
-	tags, _ := s.db.ListTags(uid(r), false)
-
-	catalogJSON, err := json.Marshal(s.localizedCatalog())
-	if err != nil {
-		catalogJSON = []byte("[]")
+	u := uid(r)
+	// "Add item here" on a location page sends ?location_id= (P-F3).
+	locID := s.ownedLocation(u, r.URL.Query().Get("location_id"))
+	if locID == 0 {
+		var err error
+		if locID, err = s.db.GetLastUsedLocationID(u); err != nil {
+			locID = s.db.DefaultLocationID(u)
+		}
 	}
-
+	item := &db.Item{Quantity: 1, Status: "In Use", LocationID: sql.NullInt64{Int64: locID, Valid: true}}
 	data := PageData{
 		CSRFToken:   s.csrfToken(w, r),
 		ActiveNav:   "assets",
-		Locations:   locations,
-		Tags:        tags,
-		FormMode:    true,
-		CatalogJSON: string(catalogJSON),
+		EditingItem: item,
+		View:        s.itemForm(r, item, "", nil),
 	}
-	s.render(w, r, "items.html", data)
+	s.render(w, r, "item_form.html", data)
 }
 
 func (s *Server) localizedCatalog() []config.CatalogCategory {
@@ -523,6 +587,22 @@ func (s *Server) localizedCatalog() []config.CatalogCategory {
 	return result
 }
 
+// flashFileRejected queues the warning for an upload that was refused (P-F8);
+// the rest of the record was saved.
+func (s *Server) flashFileRejected(w http.ResponseWriter, photo, receipt bool) bool {
+	switch {
+	case photo && receipt:
+		s.flash(w, flashWarning, "toast.item.files_rejected")
+	case photo:
+		s.flash(w, flashWarning, "toast.item.photo_rejected")
+	case receipt:
+		s.flash(w, flashWarning, "toast.item.receipt_rejected")
+	default:
+		return false
+	}
+	return true
+}
+
 func (s *Server) handleItemCreate(w http.ResponseWriter, r *http.Request) {
 	// Limit file uploads to prevent resource exhaustion attacks
 	r.Body = http.MaxBytesReader(w, r.Body, s.cfg.Upload.MaxSize*1024*1024)
@@ -533,18 +613,22 @@ func (s *Server) handleItemCreate(w http.ResponseWriter, r *http.Request) {
 
 	uid := uid(r)
 	if r.FormValue("wizard_flow") == "true" {
+		// Quick add: a record from the catalog picks alone, finished on the edit page.
 		category := r.FormValue("category")
 		itemVal := r.FormValue("item")
 		brand := r.FormValue("brand")
 
-		// 1. Determine the last used location ID
-		lastLocID, err := s.db.GetLastUsedLocationID(uid)
-		if err != nil {
-			lastLocID = s.db.DefaultLocationID(uid)
+		// 1. The posted location when it is the user's (P-F3), else the last used one.
+		lastLocID := s.ownedLocation(uid, r.FormValue("location_id"))
+		if lastLocID == 0 {
+			var err error
+			if lastLocID, err = s.db.GetLastUsedLocationID(uid); err != nil {
+				lastLocID = s.db.DefaultLocationID(uid)
+			}
 		}
 		locID := sql.NullInt64{Int64: lastLocID, Valid: true}
 
-		// 2. Format a beautiful name
+		// 2. The name from the picks
 		var name string
 		if brand != "" && brand != "Other" && itemVal != "" && itemVal != "Other" {
 			name = brand + " " + itemVal
@@ -565,144 +649,101 @@ func (s *Server) handleItemCreate(w http.ResponseWriter, r *http.Request) {
 
 		// 3. Auto-tag with the selected catalog category
 		var tagIDs []int64
-		for _, cat := range s.catalog {
-			if cat.ID == category {
-				tagName := s.i18n.T(cat.Name)
-				tag, err := s.db.GetTagByName(uid, tagName)
-				if err != nil {
-					tag, err = s.db.CreateTag(uid, tagName, cat.Color, s.i18n.T("wizard.auto_tag_desc"))
-				}
-				if err == nil {
-					tagIDs = append(tagIDs, tag.ID)
-				}
-				break
-			}
+		if tid, ok := s.catalogTag(uid, category); ok {
+			tagIDs = append(tagIDs, tid)
 		}
-		tagIDs = s.resolveRoomTag(lastLocID, tagIDs)
 
-		// 4. Construct category description
-		var desc string
-		catLabel := category
-		for _, cat := range s.catalog {
-			if cat.ID == category {
-				catLabel = s.i18n.T(cat.Name)
-				break
-			}
-		}
-		desc = s.i18n.TF("wizard.auto_desc", catLabel, itemVal, brand)
-
+		// No description is written (P-F5): it would end up on labels.
 		item := &db.Item{
-			Name:        name,
-			Description: desc,
-			Quantity:    1,
-			Status:      "In Storage",
-			LocationID:  locID,
+			Name:       name,
+			Quantity:   1,
+			Status:     "In Storage",
+			LocationID: locID,
 		}
 
-		// 5. Create the item record
 		createdItem, err := s.db.CreateItem(uid, item, tagIDs)
+		if errors.Is(err, sql.ErrNoRows) {
+			s.render404(w, r)
+			return
+		}
 		if err != nil {
 			log.Printf("Error creating wizard item: %v", err)
 			http.Error(w, "Failed to create item", http.StatusInternalServerError)
 			return
 		}
 
-		// 6. Automatically generate and sync short link target as /{location_slug}/{item_slug}
 		s.syncItemShortlink(uid, createdItem.ID, lastLocID)
 
-		// 7. Redirect straight to the Edit page so the user can modify any further details
+		// Straight to the edit page so the rest can be filled in
 		s.flash(w, flashSuccess, "toast.item.created_refine")
 		http.Redirect(w, r, fmt.Sprintf("/admin/items/edit/%d", createdItem.ID), http.StatusSeeOther)
 		return
 	}
 
-	name := r.FormValue("name")
-	qty, _ := strconv.Atoi(r.FormValue("quantity"))
-	desc := r.FormValue("description")
-	model := r.FormValue("model_number")
-	serial := r.FormValue("serial_number")
-	status := r.FormValue("status")
-	supplier := r.FormValue("supplier")
-
-	var locID sql.NullInt64
-	if locVal := r.FormValue("location_id"); locVal != "" {
-		id, _ := strconv.ParseInt(locVal, 10, 64)
-		locID = sql.NullInt64{Int64: id, Valid: true}
-	} else {
-		locID = sql.NullInt64{Int64: s.db.DefaultLocationID(uid), Valid: true}
+	item := &db.Item{}
+	tagIDs, errs := itemFormFields(r, item, s.db.DefaultLocationID(uid))
+	if tid, ok := s.catalogTag(uid, r.FormValue("catalog_category")); ok {
+		tagIDs = append(tagIDs, tid)
 	}
-
-	var price sql.NullFloat64
-	if priceVal := r.FormValue("purchase_price"); priceVal != "" {
-		p, _ := strconv.ParseFloat(priceVal, 64)
-		price = sql.NullFloat64{Float64: p, Valid: true}
+	tagIDs = dedupeIDs(tagIDs)
+	if len(errs) > 0 {
+		// Nothing is stored; the form comes back with what was typed (files must be chosen again).
+		for _, id := range tagIDs {
+			item.Tags = append(item.Tags, db.Tag{ID: id})
+		}
+		s.renderItemFormErrors(w, r, item, r.FormValue("custom_fields"), errs)
+		return
 	}
-
-	var date sql.NullString
-	if dateVal := r.FormValue("purchase_date"); dateVal != "" {
-		date = sql.NullString{String: dateVal, Valid: true}
-	}
-
-	var warranty sql.NullInt64
-	if warrVal := r.FormValue("warranty_months"); warrVal != "" {
-		w, _ := strconv.ParseInt(warrVal, 10, 64)
-		warranty = sql.NullInt64{Int64: w, Valid: true}
-	}
-
-	// Parse tags checkboxes
-	var tagIDs []int64
-	for _, idStr := range r.MultipartForm.Value["tag_ids"] {
-		id, _ := strconv.ParseInt(idStr, 10, 64)
-		tagIDs = append(tagIDs, id)
-	}
-
-	// Resolve the room tag, prepend it, and deduplicate
-	tagIDs = s.resolveRoomTag(locID.Int64, tagIDs)
 
 	// Handle secure file uploads (photo and receipt)
-	imagePath, _ := s.saveUploadedFile(r, "image", true)
-	receiptPath, _ := s.saveUploadedFile(r, "receipt", false)
+	imagePath, _, imgRejected := s.saveUpload(r, "image", true)
+	receiptPath, _, recRejected := s.saveUpload(r, "receipt", false)
+	item.ImagePath = imagePath
+	item.ReceiptPath = receiptPath
 
-	// Format custom fields input to SQLite JSON string
-	customFieldsJSON := parseCustomFields(r.FormValue("custom_fields"))
-
-	item := &db.Item{
-		Name:           name,
-		Description:    desc,
-		Quantity:       qty,
-		ModelNumber:    model,
-		SerialNumber:   serial,
-		Status:         status,
-		LocationID:     locID,
-		PurchasePrice:  price,
-		PurchaseDate:   date,
-		Birthday:       birthdayFromForm(r),
-		WarrantyMonths: warranty,
-		Supplier:       supplier,
-		CustomFields:   customFieldsJSON,
-		ImagePath:      imagePath,
-		ReceiptPath:    receiptPath,
-		PublicNote:     cleanText(r.FormValue("public_note"), 300),
-	}
-
-	// Insert item into database
 	createdItem, err := s.db.CreateItem(uid, item, tagIDs)
 	if errors.Is(err, sql.ErrNoRows) {
 		// A location or tag that is not this user's (or does not exist).
+		s.removeUploads(imagePath, receiptPath)
 		s.render404(w, r)
 		return
 	}
 	if err != nil {
+		s.removeUploads(imagePath, receiptPath)
 		log.Printf("Error creating item: %v", err)
 		http.Error(w, "Failed to create item", http.StatusInternalServerError)
 		return
 	}
 
 	// AUTOMATICALLY GENERATE & SYNC A SHORT LINK
-	s.syncItemShortlink(uid, createdItem.ID, locID.Int64)
+	s.syncItemShortlink(uid, createdItem.ID, item.LocationID.Int64)
 
-	s.flash(w, flashSuccess, "toast.item.created")
-	http.Redirect(w, r, "/admin/items", http.StatusSeeOther)
+	if !s.flashFileRejected(w, imgRejected, recRejected) {
+		s.flash(w, flashSuccess, "toast.item.created")
+	}
+	http.Redirect(w, r, s.itemPageURL(uid, createdItem), http.StatusSeeOther)
+}
+
+// removeUploads deletes files stored for a record that was not saved.
+func (s *Server) removeUploads(names ...string) {
+	for _, n := range names {
+		if n != "" {
+			_ = os.Remove(filepath.Join(s.cfg.Upload.Dir, n))
+		}
+	}
+}
+
+// renderItemFormErrors shows the form again with the posted values and an error per field (P-F9).
+func (s *Server) renderItemFormErrors(w http.ResponseWriter, r *http.Request, item *db.Item, customRaw string, errs map[string]string) {
+	data := PageData{
+		CSRFToken:   s.csrfToken(w, r),
+		ActiveNav:   "assets",
+		EditingItem: item,
+		View:        s.itemForm(r, item, customRaw, errs),
+		Toast:       s.i18n.T("assets.form.err_toast"),
+		ToastClass:  "s-danger",
+	}
+	s.renderStatus(w, r, http.StatusUnprocessableEntity, "item_form.html", data)
 }
 
 func (s *Server) handleItemEdit(w http.ResponseWriter, r *http.Request) {
@@ -718,22 +759,13 @@ func (s *Server) handleItemEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	locations, _ := s.db.ListLocations(uid(r), false)
-	tags, _ := s.db.ListTags(uid(r), false)
-
-	// Translate custom JSON string back to raw lines for edit comfort
-	customFieldsRaw := formatCustomFields(item.CustomFields)
-
 	data := PageData{
-		CSRFToken:       s.csrfToken(w, r),
-		ActiveNav:       "assets",
-		Locations:       locations,
-		Tags:            tags,
-		EditingItem:     item,
-		CustomFieldsRaw: customFieldsRaw,
-		FormMode:        true,
+		CSRFToken:   s.csrfToken(w, r),
+		ActiveNav:   "assets",
+		EditingItem: item,
+		View:        s.itemForm(r, item, formatCustomFields(item.CustomFields), nil),
 	}
-	s.render(w, r, "items.html", data)
+	s.render(w, r, "item_form.html", data)
 }
 
 func (s *Server) handleItemSave(w http.ResponseWriter, r *http.Request) {
@@ -756,116 +788,56 @@ func (s *Server) handleItemSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	name := r.FormValue("name")
-	qty, _ := strconv.Atoi(r.FormValue("quantity"))
-	desc := r.FormValue("description")
-	model := r.FormValue("model_number")
-	serial := r.FormValue("serial_number")
-	status := r.FormValue("status")
-	supplier := r.FormValue("supplier")
-
-	var locID sql.NullInt64
-	if locVal := r.FormValue("location_id"); locVal != "" {
-		lid, _ := strconv.ParseInt(locVal, 10, 64)
-		locID = sql.NullInt64{Int64: lid, Valid: true}
-	} else {
-		locID = sql.NullInt64{Int64: s.db.DefaultLocationID(uid), Valid: true}
+	tagIDs, errs := itemFormFields(r, item, s.db.DefaultLocationID(uid))
+	tagIDs = dedupeIDs(tagIDs)
+	if len(errs) > 0 {
+		item.Tags = nil
+		for _, tid := range tagIDs {
+			item.Tags = append(item.Tags, db.Tag{ID: tid})
+		}
+		s.renderItemFormErrors(w, r, item, r.FormValue("custom_fields"), errs)
+		return
 	}
 
-	var price sql.NullFloat64
-	if priceVal := r.FormValue("purchase_price"); priceVal != "" {
-		p, _ := strconv.ParseFloat(priceVal, 64)
-		price = sql.NullFloat64{Float64: p, Valid: true}
-	}
-
-	var date sql.NullString
-	if dateVal := r.FormValue("purchase_date"); dateVal != "" {
-		date = sql.NullString{String: dateVal, Valid: true}
-	}
-
-	var warranty sql.NullInt64
-	if warrVal := r.FormValue("warranty_months"); warrVal != "" {
-		w, _ := strconv.ParseInt(warrVal, 10, 64)
-		warranty = sql.NullInt64{Int64: w, Valid: true}
-	}
-
-	// Parse tags checkboxes
-	var tagIDs []int64
-	for _, idStr := range r.MultipartForm.Value["tag_ids"] {
-		tid, _ := strconv.ParseInt(idStr, 10, 64)
-		tagIDs = append(tagIDs, tid)
-	}
-
-	// Resolve the room tag, prepend it, and deduplicate
-	tagIDs = s.resolveRoomTag(locID.Int64, tagIDs)
-
-	// Securely upload new files and purge old replaced files
-	newImage, hasNewImg := s.saveUploadedFile(r, "image", true)
-	if hasNewImg && item.ImagePath != "" {
-		_ = os.Remove(filepath.Join(s.cfg.Upload.Dir, item.ImagePath))
-	}
+	// New files replace the old ones; "Remove" clears them. Old files go only
+	// once the record is saved.
+	var drop []string
+	newImage, hasNewImg, imgRejected := s.saveUpload(r, "image", true)
 	if hasNewImg {
+		drop = append(drop, item.ImagePath)
 		item.ImagePath = newImage
+	} else if r.FormValue("remove_image") == "1" && item.ImagePath != "" {
+		drop = append(drop, item.ImagePath)
+		item.ImagePath = ""
 	}
-
-	newReceipt, hasNewRec := s.saveUploadedFile(r, "receipt", false)
-	if hasNewRec && item.ReceiptPath != "" {
-		_ = os.Remove(filepath.Join(s.cfg.Upload.Dir, item.ReceiptPath))
-	}
+	newReceipt, hasNewRec, recRejected := s.saveUpload(r, "receipt", false)
 	if hasNewRec {
+		drop = append(drop, item.ReceiptPath)
 		item.ReceiptPath = newReceipt
+	} else if r.FormValue("remove_receipt") == "1" && item.ReceiptPath != "" {
+		drop = append(drop, item.ReceiptPath)
+		item.ReceiptPath = ""
 	}
-
-	customFieldsJSON := parseCustomFields(r.FormValue("custom_fields"))
-
-	// Update record
-	item.Name = name
-	item.Description = desc
-	item.Quantity = qty
-	item.ModelNumber = model
-	item.SerialNumber = serial
-	item.Status = status
-	item.LocationID = locID
-	item.PurchasePrice = price
-	item.PurchaseDate = date
-	item.Birthday = birthdayFromForm(r)
-	item.WarrantyMonths = warranty
-	item.Supplier = supplier
-	item.CustomFields = customFieldsJSON
-	item.PublicNote = cleanText(r.FormValue("public_note"), 300)
 
 	err = s.db.UpdateItem(uid, item, tagIDs)
 	if errors.Is(err, sql.ErrNoRows) {
+		s.removeUploads(newImage, newReceipt)
 		s.render404(w, r)
 		return
 	}
 	if err != nil {
+		s.removeUploads(newImage, newReceipt)
 		http.Error(w, "Failed to update item", http.StatusInternalServerError)
 		return
 	}
+	s.removeUploads(drop...)
 
 	s.syncItemShortlink(uid, item.ID, item.LocationID.Int64)
 
-	var locSlug string
-	if item.LocationID.Valid {
-		loc, err := s.db.GetLocation(uid, item.LocationID.Int64)
-		if err == nil {
-			locSlug = loc.Slug
-		}
+	if !s.flashFileRejected(w, imgRejected, recRejected) {
+		s.flash(w, flashSuccess, "toast.item.saved")
 	}
-	if locSlug == "" {
-		locSlug = "default-room"
-	}
-	var itemSlug string
-	link, err := s.db.GetLinkByItemID(uid, item.ID)
-	if err == nil {
-		itemSlug = link.Slug
-	} else {
-		itemSlug = fmt.Sprintf("%d", item.ID)
-	}
-
-	s.flash(w, flashSuccess, "toast.item.saved")
-	http.Redirect(w, r, fmt.Sprintf("/%s/%s", locSlug, itemSlug), http.StatusSeeOther)
+	http.Redirect(w, r, s.itemPageURL(uid, item), http.StatusSeeOther)
 }
 
 func (s *Server) handleItemRemove(w http.ResponseWriter, r *http.Request) {
@@ -877,7 +849,7 @@ func (s *Server) handleItemRemove(w http.ResponseWriter, r *http.Request) {
 
 	_ = s.db.SoftRemoveItem(uid(r), id)
 	s.flash(w, flashSuccess, "toast.item.removed")
-	http.Redirect(w, r, "/admin/items", http.StatusSeeOther)
+	http.Redirect(w, r, listNext(r, "/admin/items"), http.StatusSeeOther)
 }
 
 func (s *Server) handleItemArchive(w http.ResponseWriter, r *http.Request) {
@@ -889,7 +861,7 @@ func (s *Server) handleItemArchive(w http.ResponseWriter, r *http.Request) {
 
 	_ = s.db.ArchiveItem(uid(r), id)
 	s.flash(w, flashSuccess, "toast.item.archived")
-	http.Redirect(w, r, "/admin/items", http.StatusSeeOther)
+	http.Redirect(w, r, listNext(r, "/admin/items"), http.StatusSeeOther)
 }
 
 func (s *Server) handleItemRestore(w http.ResponseWriter, r *http.Request) {
@@ -901,7 +873,7 @@ func (s *Server) handleItemRestore(w http.ResponseWriter, r *http.Request) {
 
 	_ = s.db.RestoreItem(uid(r), id)
 	s.flash(w, flashSuccess, "toast.item.restored")
-	http.Redirect(w, r, "/admin/items?show_removed=1", http.StatusSeeOther)
+	http.Redirect(w, r, listNext(r, "/admin/items?show_removed=1"), http.StatusSeeOther)
 }
 
 func (s *Server) handleItemPermanentDelete(w http.ResponseWriter, r *http.Request) {
@@ -928,7 +900,7 @@ func (s *Server) handleItemPermanentDelete(w http.ResponseWriter, r *http.Reques
 		_ = s.db.DeleteItem(uid(r), id)
 	}
 	s.flash(w, flashSuccess, "toast.item.deleted")
-	http.Redirect(w, r, "/admin/items?show_removed=1", http.StatusSeeOther)
+	http.Redirect(w, r, listNext(r, "/admin/items?show_removed=1"), http.StatusSeeOther)
 }
 
 // ==========================================
@@ -937,55 +909,86 @@ func (s *Server) handleItemPermanentDelete(w http.ResponseWriter, r *http.Reques
 
 func (s *Server) handleAdminLocations(w http.ResponseWriter, r *http.Request) {
 	csrf := s.csrfToken(w, r)
+	u := uid(r)
 	showRemoved := r.URL.Query().Get("show_removed") == "1"
-	locations, _ := s.db.ListLocations(uid(r), showRemoved)
-
-	var editLoc *db.Location
+	tree, err := s.userTree(u, showRemoved)
+	if err != nil {
+		log.Printf("locations for user %d: %v", u, err)
+		http.Error(w, "Database error", http.StatusInternalServerError)
+		return
+	}
+	v := &locationsView{Tree: tree, Options: tree.options(), ShowRemoved: showRemoved, Next: "/admin/locations", MaxGrid: db.MaxGridSize}
+	if showRemoved {
+		v.Next = "/admin/locations?show_removed=1"
+	}
+	defaults := 0
+	for _, n := range tree.Order {
+		if n.LifecycleState != "removed" {
+			v.LocCount++
+			if n.IsDefault {
+				defaults++
+			}
+		}
+		v.ItemCount += n.Direct
+	}
+	v.OnlyDefault = v.LocCount == defaults
 	if editIDStr := r.URL.Query().Get("edit"); editIDStr != "" {
-		id, err := strconv.ParseInt(editIDStr, 10, 64)
-		if err == nil {
-			editLoc, _ = s.db.GetLocation(uid(r), id)
+		if id, err := strconv.ParseInt(editIDStr, 10, 64); err == nil {
+			if n := tree.ByID[id]; n != nil && n.LifecycleState != "removed" {
+				v.Editing = n
+			}
 		}
 	}
 
-	data := PageData{
-		CSRFToken:       csrf,
-		ActiveNav:       "locations",
-		Locations:       locations,
-		LocationTree:    buildLocationTree(locations),
-		EditingLocation: editLoc,
-		ShowRemoved:     showRemoved,
-	}
-	s.render(w, r, "locations.html", data)
+	s.render(w, r, "locations.html", PageData{CSRFToken: csrf, ActiveNav: "locations", ShowRemoved: showRemoved, View: v})
 }
 
 func (s *Server) handleLocationCreate(w http.ResponseWriter, r *http.Request) {
-	name := r.FormValue("name")
-	desc := r.FormValue("description")
-
-	var parentID sql.NullInt64
-	if parentVal := r.FormValue("parent_id"); parentVal != "" {
-		id, _ := strconv.ParseInt(parentVal, 10, 64)
-		parentID = sql.NullInt64{Int64: id, Valid: true}
+	u := uid(r)
+	next := formNext(r, "/admin/locations")
+	name := strings.TrimSpace(r.FormValue("name"))
+	desc := strings.TrimSpace(r.FormValue("description"))
+	parentID, ok := parentFromForm(r)
+	if !ok {
+		s.render404(w, r)
+		return
+	}
+	if name == "" {
+		s.flash(w, flashDanger, "toast.location.name_required")
+		http.Redirect(w, r, next, http.StatusSeeOther)
+		return
+	}
+	rows, cols, gridOK := gridFromForm(r)
+	if !gridOK {
+		s.flash(w, flashDanger, "toast.location.grid_invalid", strconv.Itoa(db.MaxGridSize))
+		http.Redirect(w, r, next, http.StatusSeeOther)
+		return
 	}
 
-	loc, err := s.db.CreateLocation(uid(r), name, desc, parentID, "")
+	loc, err := s.db.CreateLocation(u, name, desc, parentID, "")
 	if errors.Is(err, sql.ErrNoRows) {
 		// The parent is not this user's (or does not exist).
 		s.render404(w, r)
 		return
 	}
 	if err != nil {
-		http.Error(w, "Failed to create location", http.StatusInternalServerError)
+		log.Printf("create location for user %d: %v", u, err)
+		s.flash(w, flashDanger, "toast.location.failed")
+		http.Redirect(w, r, next, http.StatusSeeOther)
 		return
 	}
 
-	if rows, cols := parseGridSize(r); rows > 0 && cols > 0 {
-		_ = s.db.SetLocationGrid(uid(r), loc.ID, rows, cols)
+	if rows > 0 && cols > 0 {
+		if err := s.db.SetLocationGrid(u, loc.ID, rows, cols); err != nil {
+			key, args := gridErrorToast(err)
+			s.flash(w, flashDanger, key, args...)
+			http.Redirect(w, r, next, http.StatusSeeOther)
+			return
+		}
 	}
 
 	s.flash(w, flashSuccess, "toast.location.created")
-	http.Redirect(w, r, "/admin/locations", http.StatusSeeOther)
+	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
 // parseGridSize reads the container array dimensions from the location form.
@@ -1020,40 +1023,83 @@ func (s *Server) handleLocationEdit(w http.ResponseWriter, r *http.Request) {
 		s.render404(w, r)
 		return
 	}
-
-	name := r.FormValue("name")
-	desc := r.FormValue("description")
-
-	var parentID sql.NullInt64
-	if parentVal := r.FormValue("parent_id"); parentVal != "" {
-		pid, _ := strconv.ParseInt(parentVal, 10, 64)
-		parentID = sql.NullInt64{Int64: pid, Valid: true}
-	}
-
-	if _, err := s.db.GetLocation(uid(r), id); err != nil {
+	u := uid(r)
+	cur, err := s.db.GetLocation(u, id)
+	if err != nil {
 		s.render404(w, r)
 		return
 	}
-	if parentID.Valid && s.isDescendantOf(uid(r), id, parentID.Int64) {
-		s.flash(w, flashDanger, "toast.location.cycle")
-		http.Redirect(w, r, "/admin/locations", http.StatusSeeOther)
-		return
+	next := formNext(r, "/admin/locations")
+	back := func(kind, key string, args ...string) {
+		s.flash(w, kind, key, args...)
+		http.Redirect(w, r, next, http.StatusSeeOther)
 	}
-	if err := s.db.UpdateLocation(uid(r), id, name, desc, parentID, ""); errors.Is(err, sql.ErrNoRows) {
+
+	name := strings.TrimSpace(r.FormValue("name"))
+	desc := strings.TrimSpace(r.FormValue("description"))
+	parentID, ok := parentFromForm(r)
+	if !ok {
 		s.render404(w, r)
 		return
 	}
+	if id == s.db.DefaultLocationID(u) {
+		// The Default Room keeps its name and stays at the top; its
+		// description and drawer grid may change.
+		if name == "" {
+			name = cur.Name
+		}
+		if parentID.Valid {
+			back(flashDanger, "toast.location.default_locked")
+			return
+		}
+	}
+	if name == "" {
+		back(flashDanger, "toast.location.name_required")
+		return
+	}
+	if parentID.Valid && s.isDescendantOf(u, id, parentID.Int64) {
+		back(flashDanger, "toast.location.cycle")
+		return
+	}
+	rows, cols, gridOK := gridFromForm(r)
+	if !gridOK {
+		back(flashDanger, "toast.location.grid_invalid", strconv.Itoa(db.MaxGridSize))
+		return
+	}
+	// Check the grid before anything is saved, so a refused resize changes nothing.
+	if n, err := s.db.DrawersOutside(u, id, rows, cols); err != nil {
+		log.Printf("edit location %d: %v", id, err)
+		back(flashDanger, "toast.location.failed")
+		return
+	} else if n > 0 {
+		back(flashDanger, "toast.location.grid_shrink", strconv.Itoa(n))
+		return
+	}
 
-	rows, cols := parseGridSize(r)
-	if err := s.db.SetLocationGrid(uid(r), id, rows, cols); err != nil {
+	if err := s.db.UpdateLocation(u, id, name, desc, parentID, cur.ImagePath); errors.Is(err, sql.ErrNoRows) {
+		s.render404(w, r)
+		return
+	} else if isDefaultRoomErr(err) {
+		back(flashDanger, "toast.location.default_locked")
+		return
+	} else if err != nil {
+		log.Printf("edit location %d: %v", id, err)
+		back(flashDanger, "toast.location.failed")
+		return
+	}
+	if err := s.db.SetLocationGrid(u, id, rows, cols); err != nil {
 		key, args := gridErrorToast(err)
-		s.flash(w, flashDanger, key, args...)
-		http.Redirect(w, r, "/admin/locations", http.StatusSeeOther)
+		back(flashDanger, key, args...)
 		return
 	}
 
-	s.flash(w, flashSuccess, "toast.location.saved")
-	http.Redirect(w, r, "/admin/locations", http.StatusSeeOther)
+	// The location's own page follows a rename (its address is the name).
+	if next == "/"+cur.Slug {
+		if after, err := s.db.GetLocation(u, id); err == nil {
+			next = "/" + after.Slug
+		}
+	}
+	back(flashSuccess, "toast.location.saved")
 }
 
 func (s *Server) handleLocationRemove(w http.ResponseWriter, r *http.Request) {
@@ -1062,10 +1108,8 @@ func (s *Server) handleLocationRemove(w http.ResponseWriter, r *http.Request) {
 		s.render404(w, r)
 		return
 	}
-
-	_ = s.db.SoftRemoveLocation(uid(r), id)
-	s.flash(w, flashSuccess, "toast.location.removed")
-	http.Redirect(w, r, "/admin/locations", http.StatusSeeOther)
+	err = s.db.SoftRemoveLocation(uid(r), id)
+	s.lifecycleDone(w, r, err, "toast.location.removed", "toast.location.default_locked", "toast.location.failed", formNext(r, "/admin/locations"))
 }
 
 func (s *Server) handleLocationArchive(w http.ResponseWriter, r *http.Request) {
@@ -1074,10 +1118,8 @@ func (s *Server) handleLocationArchive(w http.ResponseWriter, r *http.Request) {
 		s.render404(w, r)
 		return
 	}
-
-	_ = s.db.ArchiveLocation(uid(r), id)
-	s.flash(w, flashSuccess, "toast.location.archived")
-	http.Redirect(w, r, "/admin/locations", http.StatusSeeOther)
+	err = s.db.ArchiveLocation(uid(r), id)
+	s.lifecycleDone(w, r, err, "toast.location.archived", "toast.location.default_locked", "toast.location.failed", formNext(r, "/admin/locations"))
 }
 
 func (s *Server) handleLocationRestore(w http.ResponseWriter, r *http.Request) {
@@ -1086,10 +1128,8 @@ func (s *Server) handleLocationRestore(w http.ResponseWriter, r *http.Request) {
 		s.render404(w, r)
 		return
 	}
-
-	_ = s.db.RestoreLocation(uid(r), id)
-	s.flash(w, flashSuccess, "toast.location.restored")
-	http.Redirect(w, r, "/admin/locations?show_removed=1", http.StatusSeeOther)
+	err = s.db.RestoreLocation(uid(r), id)
+	s.lifecycleDone(w, r, err, "toast.location.restored", "toast.location.default_locked", "toast.location.failed", formNext(r, "/admin/locations?show_removed=1"))
 }
 
 func (s *Server) handleLocationPermanentDelete(w http.ResponseWriter, r *http.Request) {
@@ -1098,10 +1138,8 @@ func (s *Server) handleLocationPermanentDelete(w http.ResponseWriter, r *http.Re
 		s.render404(w, r)
 		return
 	}
-
-	_ = s.db.DeleteLocation(uid(r), id)
-	s.flash(w, flashSuccess, "toast.location.deleted")
-	http.Redirect(w, r, "/admin/locations?show_removed=1", http.StatusSeeOther)
+	err = s.db.DeleteLocation(uid(r), id)
+	s.lifecycleDone(w, r, err, "toast.location.deleted", "toast.location.default_locked", "toast.location.failed", formNext(r, "/admin/locations?show_removed=1"))
 }
 
 // ==========================================
@@ -1122,32 +1160,31 @@ func (s *Server) redirectToArray(w http.ResponseWriter, r *http.Request, arrayID
 func (s *Server) handleDrawerCreate(w http.ResponseWriter, r *http.Request) {
 	arrayID, err := strconv.ParseInt(r.FormValue("array_id"), 10, 64)
 	if err != nil {
-		http.Error(w, "Invalid array_id", http.StatusBadRequest)
+		s.render404(w, r)
 		return
 	}
 	row, err1 := strconv.ParseInt(r.FormValue("row"), 10, 64)
 	col, err2 := strconv.ParseInt(r.FormValue("col"), 10, 64)
-	if err1 != nil || err2 != nil {
-		http.Error(w, "Invalid drawer position", http.StatusBadRequest)
+	if err1 != nil || err2 != nil || row < 0 || col < 0 || row >= db.MaxGridSize || col >= db.MaxGridSize {
+		s.backToArray(w, r, arrayID, flashDanger, "toast.drawer.out_of_bounds")
 		return
 	}
 
 	name := strings.TrimSpace(r.FormValue("name"))
 	if name == "" {
-		name = fmt.Sprintf("Drawer %c%d", 'A'+rune(row), col+1)
+		name = s.i18n.TF("drawer.default_name", cellCode(row, col))
 	}
-	color := r.FormValue("color")
+	color := cleanHex(r.FormValue("color"))
 
 	if _, err := s.db.CreateDrawer(uid(r), arrayID, row, col, name, color); errors.Is(err, sql.ErrNoRows) {
 		s.render404(w, r)
 		return
 	} else if err != nil {
-		s.flash(w, flashDanger, drawerErrorToast(err))
-		http.Redirect(w, r, "/admin/locations", http.StatusSeeOther)
+		s.backToArray(w, r, arrayID, flashDanger, drawerErrKey(err))
 		return
 	}
 
-	s.redirectToArray(w, r, arrayID, "toast.drawer.created")
+	s.backToArray(w, r, arrayID, flashSuccess, "toast.drawer.created")
 }
 
 func (s *Server) handleDrawerEdit(w http.ResponseWriter, r *http.Request) {
@@ -1156,46 +1193,54 @@ func (s *Server) handleDrawerEdit(w http.ResponseWriter, r *http.Request) {
 		s.render404(w, r)
 		return
 	}
-
-	drawer, err := s.db.GetLocation(uid(r), id)
+	u := uid(r)
+	drawer, err := s.db.GetLocation(u, id)
 	if err != nil {
 		s.render404(w, r)
 		return
 	}
+	backID := drawer.ParentID.Int64 // the grid it was in; 0: the Locations page
 
 	name := strings.TrimSpace(r.FormValue("name"))
 	if name == "" {
 		name = drawer.Name
 	}
-	color := r.FormValue("color")
+	// A form without a colour keeps the stored one (an old form must not blank it).
+	color := drawer.Color
+	if r.Form.Has("color") {
+		if c := strings.TrimSpace(r.FormValue("color")); c == "" {
+			color = ""
+		} else if c = cleanHex(c); c != "" {
+			color = c
+		}
+	}
 
 	parentID := drawer.ParentID
-	if parentVal := r.FormValue("parent_id"); parentVal != "" {
+	if parentVal := strings.TrimSpace(r.FormValue("parent_id")); parentVal != "" {
 		pid, perr := strconv.ParseInt(parentVal, 10, 64)
 		if perr == nil && pid != id {
 			parentID = sql.NullInt64{Int64: pid, Valid: true}
 		}
 	}
 
-	if parentID.Valid && parentID != drawer.ParentID && s.isDescendantOf(uid(r), id, parentID.Int64) {
-		http.Error(w, "Cycle detected: cannot move a location inside its own sub-folder", http.StatusBadRequest)
+	if parentID.Valid && parentID != drawer.ParentID && s.isDescendantOf(u, id, parentID.Int64) {
+		s.backToArray(w, r, backID, flashDanger, "toast.location.cycle")
 		return
 	}
-	if err := s.db.UpdateDrawer(uid(r), id, name, color, parentID); errors.Is(err, sql.ErrNoRows) {
+	if err := s.db.UpdateDrawer(u, id, name, color, parentID); errors.Is(err, sql.ErrNoRows) {
 		s.render404(w, r)
 		return
 	} else if err != nil {
-		http.Error(w, "Failed to update drawer: "+err.Error(), http.StatusInternalServerError)
+		log.Printf("edit drawer %d: %v", id, err)
+		s.backToArray(w, r, backID, flashDanger, "toast.drawer.save_failed")
 		return
 	}
 
-	// Return to the array the drawer lived in before any reparenting
-	if drawer.ParentID.Valid {
-		s.redirectToArray(w, r, drawer.ParentID.Int64, "toast.drawer.saved")
+	if parentID != drawer.ParentID {
+		s.backToArray(w, r, backID, flashSuccess, "toast.drawer.moved_out", s.pathOf(u, parentID.Int64))
 		return
 	}
-	s.flash(w, flashSuccess, "toast.drawer.saved")
-	http.Redirect(w, r, "/admin/locations", http.StatusSeeOther)
+	s.backToArray(w, r, backID, flashSuccess, "toast.drawer.saved")
 }
 
 func (s *Server) handleDrawerRemove(w http.ResponseWriter, r *http.Request) {
@@ -1204,39 +1249,57 @@ func (s *Server) handleDrawerRemove(w http.ResponseWriter, r *http.Request) {
 		s.render404(w, r)
 		return
 	}
-
-	drawer, err := s.db.GetLocation(uid(r), id)
+	u := uid(r)
+	drawer, err := s.db.GetLocation(u, id)
 	if err != nil {
 		s.render404(w, r)
 		return
 	}
-
-	_ = s.db.SoftRemoveLocation(uid(r), id)
-
-	if drawer.ParentID.Valid {
-		s.redirectToArray(w, r, drawer.ParentID.Int64, "toast.drawer.removed")
+	if err := s.db.SoftRemoveLocation(u, id); errors.Is(err, sql.ErrNoRows) {
+		s.render404(w, r)
+		return
+	} else if err != nil {
+		log.Printf("remove drawer %d: %v", id, err)
+		s.backToArray(w, r, drawer.ParentID.Int64, flashDanger, "toast.location.failed")
 		return
 	}
-	s.flash(w, flashSuccess, "toast.drawer.removed")
-	http.Redirect(w, r, "/admin/locations", http.StatusSeeOther)
+	s.backToArray(w, r, drawer.ParentID.Int64, flashSuccess, "toast.drawer.removed")
 }
 
+// handleDrawerMove: POST /admin/drawers/move (drawer_id, row, col) moves a
+// drawer to another cell of its grid, swapping with a drawer already there.
+//
+//	200 {"status":"success","drawer":{"id","row","col","cell"},"swapped":{…}|null}
+//	400 {"error","code":"bad_request"|"refused"}, 404 {"error","code":"not_found"}
 func (s *Server) handleDrawerMove(w http.ResponseWriter, r *http.Request) {
 	drawerID, err := strconv.ParseInt(r.FormValue("drawer_id"), 10, 64)
 	row, err1 := strconv.ParseInt(r.FormValue("row"), 10, 64)
 	col, err2 := strconv.ParseInt(r.FormValue("col"), 10, 64)
 	if err != nil || err1 != nil || err2 != nil {
-		http.Error(w, "Invalid drawer_id or position", http.StatusBadRequest)
+		s.moveJSONError(w, http.StatusBadRequest, "toast.drawer.out_of_bounds", "bad_request")
 		return
 	}
 
-	if err := s.db.MoveDrawer(uid(r), drawerID, row, col); err != nil {
-		http.Error(w, "Failed to move drawer: "+err.Error(), http.StatusInternalServerError)
+	swap, err := s.db.MoveDrawer(uid(r), drawerID, row, col)
+	if errors.Is(err, sql.ErrNoRows) {
+		s.moveJSONError(w, http.StatusNotFound, "api.gone", "not_found")
+		return
+	}
+	if err != nil {
+		s.moveJSONError(w, http.StatusBadRequest, drawerErrKey(err), "refused")
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	w.Write([]byte(`{"status":"success","message":"Drawer moved successfully"}`))
+	answer := map[string]any{
+		"status":  "success",
+		"message": "Drawer moved successfully",
+		"drawer":  cellJSON{ID: swap.DrawerID, Row: swap.Row, Col: swap.Col, Cell: cellCode(swap.Row, swap.Col)},
+		"swapped": nil,
+	}
+	if swap.SwappedID != 0 {
+		answer["swapped"] = cellJSON{ID: swap.SwappedID, Row: swap.FromRow, Col: swap.FromCol, Cell: cellCode(swap.FromRow, swap.FromCol)}
+	}
+	writeJSON(w, http.StatusOK, answer)
 }
 
 // ==========================================
@@ -1245,40 +1308,60 @@ func (s *Server) handleDrawerMove(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleAdminTags(w http.ResponseWriter, r *http.Request) {
 	csrf := s.csrfToken(w, r)
+	u := uid(r)
 	showRemoved := r.URL.Query().Get("show_removed") == "1"
-	tags, _ := s.db.ListTags(uid(r), showRemoved)
+	tags, err := s.db.ListTags(u, showRemoved)
+	if err != nil {
+		log.Printf("tags for user %d: %v", u, err)
+		http.Error(w, "Database error", http.StatusInternalServerError)
+		return
+	}
+	counts, _ := s.db.ItemCountsByTag(u)
 
-	var editTag *db.Tag
-	if editIDStr := r.URL.Query().Get("edit"); editIDStr != "" {
-		id, err := strconv.ParseInt(editIDStr, 10, 64)
-		if err == nil {
-			editTag, _ = s.db.GetTag(uid(r), id)
+	v := &tagsView{ShowRemoved: showRemoved, Colors: tagColors}
+	editID, _ := strconv.ParseInt(r.URL.Query().Get("edit"), 10, 64)
+	for _, t := range tags {
+		v.Rows = append(v.Rows, tagRow{Tag: t, Count: counts[t.ID], IsDefault: isDefaultTag(t)})
+	}
+	for i := range v.Rows {
+		if editID != 0 && v.Rows[i].ID == editID && v.Rows[i].LifecycleState != "removed" {
+			v.Editing = &v.Rows[i]
 		}
 	}
 
-	data := PageData{
-		CSRFToken:   csrf,
-		ActiveNav:   "tags",
-		Tags:        tags,
-		EditingTag:  editTag,
-		ShowRemoved: showRemoved,
-	}
-	s.render(w, r, "tags.html", data)
+	s.render(w, r, "tags.html", PageData{CSRFToken: csrf, ActiveNav: "tags", ShowRemoved: showRemoved, View: v})
 }
 
 func (s *Server) handleTagCreate(w http.ResponseWriter, r *http.Request) {
-	name := r.FormValue("name")
-	color := r.FormValue("color")
-	desc := r.FormValue("description")
+	next := formNext(r, "/admin/tags")
+	name := strings.TrimSpace(r.FormValue("name"))
+	desc := strings.TrimSpace(r.FormValue("description"))
+	if name == "" {
+		s.flash(w, flashDanger, "toast.tag.name_required")
+		http.Redirect(w, r, next, http.StatusSeeOther)
+		return
+	}
+	// No colour on the form: the database's default applies.
+	color := cleanHex(r.FormValue("color"))
+	if other, taken := s.db.TagNameTaken(uid(r), name, 0); taken {
+		s.flash(w, flashDanger, "toast.tag.duplicate", other)
+		http.Redirect(w, r, next, http.StatusSeeOther)
+		return
+	}
 
-	_, err := s.db.CreateTag(uid(r), name, color, desc)
-	if err != nil {
-		http.Error(w, "Failed to create tag", http.StatusInternalServerError)
+	if _, err := s.db.CreateTag(uid(r), name, color, desc); db.IsDuplicateTag(err) {
+		s.flash(w, flashDanger, "toast.tag.duplicate", name)
+		http.Redirect(w, r, next, http.StatusSeeOther)
+		return
+	} else if err != nil {
+		log.Printf("create tag: %v", err)
+		s.flash(w, flashDanger, "toast.tag.failed")
+		http.Redirect(w, r, next, http.StatusSeeOther)
 		return
 	}
 
 	s.flash(w, flashSuccess, "toast.tag.created")
-	http.Redirect(w, r, "/admin/tags", http.StatusSeeOther)
+	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
 func (s *Server) handleTagEdit(w http.ResponseWriter, r *http.Request) {
@@ -1287,14 +1370,49 @@ func (s *Server) handleTagEdit(w http.ResponseWriter, r *http.Request) {
 		s.render404(w, r)
 		return
 	}
+	u := uid(r)
+	tag, err := s.db.GetTag(u, id)
+	if err != nil {
+		s.render404(w, r)
+		return
+	}
+	next := formNext(r, "/admin/tags")
+	back := func(kind, key string, args ...string) {
+		s.flash(w, kind, key, args...)
+		http.Redirect(w, r, next, http.StatusSeeOther)
+	}
 
-	name := r.FormValue("name")
-	color := r.FormValue("color")
-	desc := r.FormValue("description")
+	name := strings.TrimSpace(r.FormValue("name"))
+	desc := strings.TrimSpace(r.FormValue("description"))
+	if name == "" {
+		back(flashDanger, "toast.tag.name_required")
+		return
+	}
+	// A form without a colour keeps the stored one.
+	color := tag.Color
+	if c := cleanHex(r.FormValue("color")); c != "" {
+		color = c
+	}
+	if other, taken := s.db.TagNameTaken(u, name, id); taken {
+		back(flashDanger, "toast.tag.duplicate", other)
+		return
+	}
 
-	_ = s.db.UpdateTag(uid(r), id, name, color, desc)
-	s.flash(w, flashSuccess, "toast.tag.saved")
-	http.Redirect(w, r, "/admin/tags", http.StatusSeeOther)
+	if err := s.db.UpdateTag(u, id, name, color, desc); errors.Is(err, sql.ErrNoRows) {
+		s.render404(w, r)
+		return
+	} else if isDefaultRoomErr(err) {
+		back(flashDanger, "toast.tag.default_locked")
+		return
+	} else if db.IsDuplicateTag(err) {
+		back(flashDanger, "toast.tag.duplicate", name)
+		return
+	} else if err != nil {
+		log.Printf("edit tag %d: %v", id, err)
+		back(flashDanger, "toast.tag.failed")
+		return
+	}
+	back(flashSuccess, "toast.tag.saved")
 }
 
 func (s *Server) handleTagRemove(w http.ResponseWriter, r *http.Request) {
@@ -1303,10 +1421,8 @@ func (s *Server) handleTagRemove(w http.ResponseWriter, r *http.Request) {
 		s.render404(w, r)
 		return
 	}
-
-	_ = s.db.SoftRemoveTag(uid(r), id)
-	s.flash(w, flashSuccess, "toast.tag.removed")
-	http.Redirect(w, r, "/admin/tags", http.StatusSeeOther)
+	err = s.db.SoftRemoveTag(uid(r), id)
+	s.lifecycleDone(w, r, err, "toast.tag.removed", "toast.tag.default_locked", "toast.tag.failed", formNext(r, "/admin/tags"))
 }
 
 func (s *Server) handleTagArchive(w http.ResponseWriter, r *http.Request) {
@@ -1315,10 +1431,8 @@ func (s *Server) handleTagArchive(w http.ResponseWriter, r *http.Request) {
 		s.render404(w, r)
 		return
 	}
-
-	_ = s.db.ArchiveTag(uid(r), id)
-	s.flash(w, flashSuccess, "toast.tag.archived")
-	http.Redirect(w, r, "/admin/tags", http.StatusSeeOther)
+	err = s.db.ArchiveTag(uid(r), id)
+	s.lifecycleDone(w, r, err, "toast.tag.archived", "toast.tag.default_locked", "toast.tag.failed", formNext(r, "/admin/tags"))
 }
 
 func (s *Server) handleTagRestore(w http.ResponseWriter, r *http.Request) {
@@ -1327,10 +1441,8 @@ func (s *Server) handleTagRestore(w http.ResponseWriter, r *http.Request) {
 		s.render404(w, r)
 		return
 	}
-
-	_ = s.db.RestoreTag(uid(r), id)
-	s.flash(w, flashSuccess, "toast.tag.restored")
-	http.Redirect(w, r, "/admin/tags?show_removed=1", http.StatusSeeOther)
+	err = s.db.RestoreTag(uid(r), id)
+	s.lifecycleDone(w, r, err, "toast.tag.restored", "toast.tag.default_locked", "toast.tag.failed", formNext(r, "/admin/tags?show_removed=1"))
 }
 
 func (s *Server) handleTagPermanentDelete(w http.ResponseWriter, r *http.Request) {
@@ -1339,10 +1451,8 @@ func (s *Server) handleTagPermanentDelete(w http.ResponseWriter, r *http.Request
 		s.render404(w, r)
 		return
 	}
-
-	_ = s.db.DeleteTag(uid(r), id)
-	s.flash(w, flashSuccess, "toast.tag.deleted")
-	http.Redirect(w, r, "/admin/tags?show_removed=1", http.StatusSeeOther)
+	err = s.db.DeleteTag(uid(r), id)
+	s.lifecycleDone(w, r, err, "toast.tag.deleted", "toast.tag.default_locked", "toast.tag.failed", formNext(r, "/admin/tags?show_removed=1"))
 }
 
 // ==========================================
@@ -1352,47 +1462,60 @@ func (s *Server) handleTagPermanentDelete(w http.ResponseWriter, r *http.Request
 func (s *Server) handleAdminShortener(w http.ResponseWriter, r *http.Request) {
 	csrf := s.csrfToken(w, r)
 	showRemoved := r.URL.Query().Get("show_removed") == "1"
-	links, _ := s.db.ListLinks(uid(r), showRemoved)
+	rows, err := s.db.ListLinkRows(uid(r), showRemoved)
+	if err != nil {
+		http.Error(w, "Failed to load short links", http.StatusInternalServerError)
+		return
+	}
 
+	// ?edit=<id> opens the edit dialog on load (deep link, and the way back
+	// after a refused edit); only the user's own free links can be edited.
 	var editLink *db.Link
 	if editIDStr := r.URL.Query().Get("edit"); editIDStr != "" {
 		id, err := strconv.ParseInt(editIDStr, 10, 64)
 		if err == nil {
-			editLink, _ = s.db.GetLink(uid(r), id)
+			if l, err := s.db.GetLink(uid(r), id); err == nil && !l.ItemID.Valid {
+				editLink = l
+			}
 		}
 	}
 
 	data := PageData{
 		CSRFToken:   csrf,
 		ActiveNav:   "shortener",
-		Links:       links,
 		EditingLink: editLink,
-		SlugLength:  s.cfg.Slugs.Length,
+		SlugLength:  s.slugLength(),
 		ShowRemoved: showRemoved,
+		View:        s.shortlinksView(rows, editLink, editLink == nil && r.URL.Query().Get("new") == "1"),
 	}
 	s.render(w, r, "shortener.html", data)
 }
 
 func (s *Server) handleLinkCreate(w http.ResponseWriter, r *http.Request) {
-	slugVal := strings.TrimSpace(r.FormValue("slug"))
+	// Slugs are looked up in lower case (/s/Warranty1 finds "warranty1"), so
+	// they are stored that way.
+	slugVal := strings.ToLower(strings.TrimSpace(r.FormValue("slug")))
 	urlVal := strings.TrimSpace(r.FormValue("url"))
+	// A refused form goes back with the dialog open.
+	back := "/admin/shortener?new=1"
 
 	if urlVal == "" {
 		s.flash(w, flashDanger, "toast.link.url_required")
-		http.Redirect(w, r, "/admin/shortener", http.StatusSeeOther)
+		http.Redirect(w, r, back, http.StatusSeeOther)
 		return
 	}
 
 	if !isValidRedirectURL(urlVal) {
 		s.flash(w, flashDanger, "toast.link.url_invalid")
-		http.Redirect(w, r, "/admin/shortener", http.StatusSeeOther)
+		http.Redirect(w, r, back, http.StatusSeeOther)
 		return
 	}
 
 	// Auto generate slug if left blank
 	if slugVal == "" {
+		length := s.slugLength()
 		for i := 0; i < 10; i++ {
-			temp := slug.Generate(s.cfg.Slugs.Length)
+			temp := slug.Generate(length)
 			exists, _ := s.db.SlugExists(temp)
 			if !exists {
 				slugVal = temp
@@ -1404,7 +1527,7 @@ func (s *Server) handleLinkCreate(w http.ResponseWriter, r *http.Request) {
 	// Validate slug syntax using glimmer validator
 	if err := slug.Validate(slugVal); err != nil {
 		s.flash(w, flashDanger, slugErrorToast(err))
-		http.Redirect(w, r, "/admin/shortener", http.StatusSeeOther)
+		http.Redirect(w, r, back, http.StatusSeeOther)
 		return
 	}
 
@@ -1412,7 +1535,7 @@ func (s *Server) handleLinkCreate(w http.ResponseWriter, r *http.Request) {
 	exists, _ := s.db.SlugExists(slugVal)
 	if exists {
 		s.flash(w, flashDanger, "toast.link.slug_exists")
-		http.Redirect(w, r, "/admin/shortener", http.StatusSeeOther)
+		http.Redirect(w, r, back, http.StatusSeeOther)
 		return
 	}
 
@@ -1438,19 +1561,20 @@ func (s *Server) handleLinkSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	slugVal := strings.TrimSpace(r.FormValue("slug"))
+	slugVal := strings.ToLower(strings.TrimSpace(r.FormValue("slug")))
 	urlVal := strings.TrimSpace(r.FormValue("url"))
+	back := "/admin/shortener?edit=" + strconv.FormatInt(id, 10)
 
 	// Validate slug
 	if err := slug.Validate(slugVal); err != nil {
 		s.flash(w, flashDanger, slugErrorToast(err))
-		http.Redirect(w, r, "/admin/shortener", http.StatusSeeOther)
+		http.Redirect(w, r, back, http.StatusSeeOther)
 		return
 	}
 
 	if !isValidRedirectURL(urlVal) {
 		s.flash(w, flashDanger, "toast.link.url_invalid")
-		http.Redirect(w, r, "/admin/shortener", http.StatusSeeOther)
+		http.Redirect(w, r, back, http.StatusSeeOther)
 		return
 	}
 
@@ -1458,7 +1582,7 @@ func (s *Server) handleLinkSave(w http.ResponseWriter, r *http.Request) {
 	// are public URLs, one namespace for everyone)
 	if taken, _ := s.db.SlugTakenByOther(slugVal, id); taken {
 		s.flash(w, flashDanger, "toast.link.slug_exists")
-		http.Redirect(w, r, "/admin/shortener", http.StatusSeeOther)
+		http.Redirect(w, r, back, http.StatusSeeOther)
 		return
 	}
 
@@ -1498,9 +1622,15 @@ func (s *Server) handleLinkRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Restore also brings an archived link back (Unarchive); go back to the
+	// view the request came from.
+	back := "/admin/shortener"
+	if link, err := s.db.GetLink(uid(r), id); err == nil && link.LifecycleState == "removed" {
+		back = "/admin/shortener?show_removed=1"
+	}
 	_ = s.db.RestoreLink(uid(r), id)
 	s.flash(w, flashSuccess, "toast.link.restored")
-	http.Redirect(w, r, "/admin/shortener?show_removed=1", http.StatusSeeOther)
+	http.Redirect(w, r, back, http.StatusSeeOther)
 }
 
 func (s *Server) handleLinkPermanentDelete(w http.ResponseWriter, r *http.Request) {
@@ -1524,7 +1654,12 @@ func (s *Server) handleSlugLengthUpdate(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	s.cfg.Slugs.Length = length
+	// Stored, so a restart keeps it (labels_page.go).
+	if err := s.setSlugLength(length); err != nil {
+		log.Printf("slug length: %v", err)
+		http.Error(w, "Failed to save the slug length", http.StatusInternalServerError)
+		return
+	}
 
 	s.flash(w, flashSuccess, "toast.link.length_set", strconv.Itoa(length))
 	http.Redirect(w, r, "/admin/shortener", http.StatusSeeOther)
@@ -1536,7 +1671,7 @@ func (s *Server) handleSlugLengthUpdate(w http.ResponseWriter, r *http.Request) 
 
 func (s *Server) handlePrintLabels(w http.ResponseWriter, r *http.Request) {
 	csrf := s.csrfToken(w, r)
-	items, err := s.db.ListItems(uid(r), false)
+	view, err := s.labelsPageData(uid(r), r.URL.Query())
 	if err != nil {
 		http.Error(w, "Failed to load labels", http.StatusInternalServerError)
 		return
@@ -1545,7 +1680,7 @@ func (s *Server) handlePrintLabels(w http.ResponseWriter, r *http.Request) {
 	data := PageData{
 		CSRFToken: csrf,
 		ActiveNav: "print",
-		Items:     items,
+		View:      view,
 	}
 	s.render(w, r, "print_labels.html", data)
 }
@@ -1555,11 +1690,22 @@ func (s *Server) handlePrintLabels(w http.ResponseWriter, r *http.Request) {
 // ==========================================
 
 func (s *Server) saveUploadedFile(r *http.Request, fieldName string, isImage bool) (string, bool) {
-	file, _, err := r.FormFile(fieldName)
+	name, saved, _ := s.saveUpload(r, fieldName, isImage)
+	return name, saved
+}
+
+// saveUpload stores the uploaded file of fieldName. saved: a file was stored
+// under name; rejected: a file was sent but its type is not accepted (or it
+// could not be written), so the caller can say so (P-F8).
+func (s *Server) saveUpload(r *http.Request, fieldName string, isImage bool) (name string, saved, rejected bool) {
+	file, hdr, err := r.FormFile(fieldName)
 	if err != nil {
-		return "", false // No file uploaded or empty
+		return "", false, false // No file uploaded or empty
 	}
 	defer file.Close()
+	if hdr != nil && hdr.Size == 0 {
+		return "", false, false
+	}
 
 	// Sniff MIME type using standard 512-byte detection
 	buffer := make([]byte, 512)
@@ -1574,7 +1720,7 @@ func (s *Server) saveUploadedFile(r *http.Request, fieldName string, isImage boo
 			// Allow
 		default:
 			log.Printf("Rejected image upload. Invalid MIME type: %s", mimeType)
-			return "", false
+			return "", false, true
 		}
 	} else {
 		switch mimeType {
@@ -1582,7 +1728,7 @@ func (s *Server) saveUploadedFile(r *http.Request, fieldName string, isImage boo
 			// Allow
 		default:
 			log.Printf("Rejected receipt document. Invalid MIME type: %s", mimeType)
-			return "", false
+			return "", false, true
 		}
 	}
 
@@ -1601,17 +1747,19 @@ func (s *Server) saveUploadedFile(r *http.Request, fieldName string, isImage boo
 	outFile, err := os.Create(outPath)
 	if err != nil {
 		log.Printf("Error creating upload output file: %v", err)
-		return "", false
+		return "", false, true
 	}
 	defer outFile.Close()
 
 	_, err = io.Copy(outFile, file)
 	if err != nil {
 		log.Printf("Error writing file contents: %v", err)
-		return "", false
+		outFile.Close()
+		_ = os.Remove(outPath)
+		return "", false, true
 	}
 
-	return uniqueFilename, true
+	return uniqueFilename, true, false
 }
 
 // Custom Fields Textarea parser: translates key: value lines to SQLite JSON
@@ -1647,8 +1795,8 @@ func formatCustomFields(jsonStr string) string {
 		return ""
 	}
 	var sb strings.Builder
-	for k, v := range m {
-		sb.WriteString(fmt.Sprintf("%s: %s\n", k, v))
+	for _, k := range sortedKeys(m) {
+		sb.WriteString(fmt.Sprintf("%s: %s\n", k, m[k]))
 	}
 	return sb.String()
 }
@@ -1749,101 +1897,32 @@ func (s *Server) handleFolderView(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Only the location's own user gets the admin view; any other user is a
-	// guest here, and sees what a guest may see.
+	// guest here, and sees what a guest may see: the name and the
+	// description, never what is kept there.
 	isAuth := s.viewerOwns(r, loc.UserID)
-	owner := loc.UserID
 	if !isAuth && (loc.LifecycleState == "removed" || !s.cfg.Server.PublicLocations) {
 		s.render404(w, r)
 		return
 	}
-
-	var childLocs []db.Location
-	var items []db.Item
-	var breadcrumbs []db.Location
-	var showRemoved bool
-	var allLocations []db.Location
-
-	var drawerGrid [][]DrawerCell
-
-	if isAuth {
-		showRemoved = r.URL.Query().Get("show_removed") == "1"
-
-		childLocs, err = s.db.ListChildLocations(owner, loc.ID, showRemoved)
-		if err != nil {
-			childLocs = []db.Location{}
-		}
-
-		// Container array: build the drawer grid and keep drawers out of the folder list
-		if loc.GridRows > 0 && loc.GridCols > 0 {
-			drawers, derr := s.db.ListDrawers(owner, loc.ID)
-			if derr != nil {
-				drawers = []db.Drawer{}
-			}
-			byCell := make(map[[2]int64]*db.Drawer, len(drawers))
-			for i := range drawers {
-				byCell[[2]int64{drawers[i].Row, drawers[i].Col}] = &drawers[i]
-			}
-			drawerGrid = make([][]DrawerCell, loc.GridRows)
-			for row := int64(0); row < loc.GridRows; row++ {
-				cells := make([]DrawerCell, loc.GridCols)
-				for col := int64(0); col < loc.GridCols; col++ {
-					cells[col] = DrawerCell{Row: row, Col: col, Drawer: byCell[[2]int64{row, col}]}
-				}
-				drawerGrid[row] = cells
-			}
-
-			filtered := childLocs[:0]
-			for _, c := range childLocs {
-				if !c.GridRow.Valid {
-					filtered = append(filtered, c)
-				}
-			}
-			childLocs = filtered
-		}
-
-		items, err = s.db.ListItemsByLocation(owner, loc.ID, showRemoved)
-		if err != nil {
-			items = []db.Item{}
-		}
-
-		// Build breadcrumbs recursively to the root (parentID = null)
-		current := loc
-		for {
-			breadcrumbs = append([]db.Location{*current}, breadcrumbs...)
-			if !current.ParentID.Valid {
-				break
-			}
-			parent, err := s.db.GetLocation(owner, current.ParentID.Int64)
-			if err != nil {
-				break
-			}
-			current = parent
-		}
-
-		allLocations, _ = s.db.ListLocations(owner, false)
-	} else {
-		// Guest user: return empty lists, hide folder structures and breadcrumbs
-		childLocs = []db.Location{}
-		items = []db.Item{}
-		breadcrumbs = []db.Location{}
-		allLocations = []db.Location{}
-		showRemoved = false
+	if !isAuth {
+		s.render(w, r, "location_folder.html", PageData{CSRFToken: s.csrfToken(w, r), CurrentLocation: loc, GuestView: true})
+		return
 	}
 
-	data := PageData{
+	showRemoved := r.URL.Query().Get("show_removed") == "1"
+	v, err := s.folderViewFor(loc.UserID, loc, showRemoved)
+	if err != nil {
+		log.Printf("location page %s: %v", loc.Slug, err)
+		http.Error(w, "Database error", http.StatusInternalServerError)
+		return
+	}
+	s.render(w, r, "location_folder.html", PageData{
 		CSRFToken:       s.csrfToken(w, r),
 		ActiveNav:       "locations",
 		CurrentLocation: loc,
-		ChildLocations:  childLocs,
-		Items:           items,
-		Breadcrumbs:     breadcrumbs,
-		Locations:       allLocations,
 		ShowRemoved:     showRemoved,
-		DrawerGrid:      drawerGrid,
-		GuestView:       !isAuth,
-	}
-
-	s.render(w, r, "location_folder.html", data)
+		View:            v,
+	})
 }
 
 // handlePublicItemView serves /<location>/<slug>. The item's owner gets the
@@ -1926,53 +2005,79 @@ func (s *Server) handleItemMove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err := s.db.MoveItemLocation(uid(r), itemID, locID)
+	// MoveItems refuses a removed item and a target that is not one of the
+	// user's active locations, exactly like a missing one (item.md §5.4).
+	_, err := s.db.MoveItems(uid(r), []db.ItemMove{{ID: itemID, LocationID: locID}})
+	if errors.Is(err, sql.ErrNoRows) {
+		http.Error(w, "Not found", http.StatusNotFound)
+		return
+	}
 	if err != nil {
-		http.Error(w, "Failed to move item: "+err.Error(), http.StatusInternalServerError)
+		log.Printf("move item %d for user %d: %v", itemID, uid(r), err)
+		http.Error(w, "Failed to move item", http.StatusInternalServerError)
 		return
 	}
 
 	s.syncItemShortlink(uid(r), itemID, locID)
 
-	w.Header().Set("Content-Type", "application/json")
-	w.Write([]byte(`{"status":"success","message":"Item moved successfully"}`))
+	itemURL := s.itemURLFor(uid(r), itemID)
+	if r.FormValue("next") == "item" {
+		s.flash(w, flashSuccess, "toast.item.moved")
+		http.Redirect(w, r, itemURL, http.StatusSeeOther)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "success", "message": "Item moved successfully", "url": itemURL})
 }
 
+// handleLocationMove: POST /admin/locations/move (location_id, parent_id; 0 or
+// missing = top level).
+//
+//	200 {"status":"success","location":{"id","parent_id","path"},"from":<old parent id or 0>}
+//	400 {"error","code":"bad_request"|"cycle"|"default"}, 404 {"error","code":"not_found"}
 func (s *Server) handleLocationMove(w http.ResponseWriter, r *http.Request) {
-	locIDStr := r.FormValue("location_id")
-	parentIDStr := r.FormValue("parent_id")
-
-	locID, err1 := strconv.ParseInt(locIDStr, 10, 64)
-	parentID, err2 := strconv.ParseInt(parentIDStr, 10, 64)
+	locID, err1 := strconv.ParseInt(r.FormValue("location_id"), 10, 64)
+	parentID, err2 := strconv.ParseInt(r.FormValue("parent_id"), 10, 64)
 	if err1 != nil {
-		http.Error(w, "Invalid location_id", http.StatusBadRequest)
+		s.moveJSONError(w, http.StatusBadRequest, "api.gone", "bad_request")
 		return
 	}
-
-	if err2 != nil {
+	if err2 != nil || parentID < 0 {
 		parentID = 0
 	}
-
-	if locID == parentID {
-		http.Error(w, "A location cannot be a parent of itself", http.StatusBadRequest)
-		return
-	}
-
-	if parentID > 0 {
-		if s.isDescendantOf(uid(r), locID, parentID) {
-			http.Error(w, "Cycle detected: cannot move a location inside its own sub-folder", http.StatusBadRequest)
-			return
-		}
-	}
-
-	err := s.db.MoveLocationParent(uid(r), locID, parentID)
+	u := uid(r)
+	loc, err := s.db.GetLocation(u, locID)
 	if err != nil {
-		http.Error(w, "Failed to move location: "+err.Error(), http.StatusInternalServerError)
+		s.moveJSONError(w, http.StatusNotFound, "api.gone", "not_found")
+		return
+	}
+	if locID == s.db.DefaultLocationID(u) {
+		s.moveJSONError(w, http.StatusBadRequest, "toast.location.default_locked", "default")
+		return
+	}
+	if locID == parentID || (parentID > 0 && s.isDescendantOf(u, locID, parentID)) {
+		s.moveJSONError(w, http.StatusBadRequest, "toast.location.cycle", "cycle")
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	w.Write([]byte(`{"status":"success","message":"Location moved successfully"}`))
+	if err := s.db.MoveLocationParent(u, locID, parentID); errors.Is(err, sql.ErrNoRows) {
+		s.moveJSONError(w, http.StatusNotFound, "api.gone", "not_found")
+		return
+	} else if err != nil {
+		log.Printf("move location %d: %v", locID, err)
+		s.moveJSONError(w, http.StatusInternalServerError, "toast.location.failed", "failed")
+		return
+	}
+
+	var parent any
+	if parentID > 0 {
+		parent = parentID
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":   "success",
+		"message":  "Location moved successfully",
+		"location": map[string]any{"id": locID, "parent_id": parent, "path": s.pathOf(u, locID)},
+		"from":     loc.ParentID.Int64,
+	})
 }
 
 // birthdayFromForm reads the item form's birthday. Anything that is not a
