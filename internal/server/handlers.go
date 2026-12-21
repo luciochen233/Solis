@@ -413,6 +413,7 @@ func (s *Server) handleAdminItems(w http.ResponseWriter, r *http.Request) {
 		}
 		view.Rows = append(view.Rows, row)
 	}
+	view.Sort = sortItemRows(view.Rows, q)
 	// Chips for the filters that are set, each linking to the list without it.
 	if searchQuery != "" {
 		view.Filters = append(view.Filters, activeFilter{Label: s.i18n.T("assets.filter.search"), Value: searchQuery, Clear: listURLWithout(q, "search")})

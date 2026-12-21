@@ -43,6 +43,7 @@
       </select>{{template "sel-chevron"}}
     </div>
     <label class="check"><input type="checkbox" name="show_removed" value="1"{{if .ShowRemoved}} checked{{end}} data-autosubmit>{{template "check-box"}}{{T "common.show_removed"}}</label>
+    {{with $v.Sort.By}}<input type="hidden" name="sort" value="{{.}}"><input type="hidden" name="dir" value="{{$v.Sort.Dir}}">{{end}}
     <button class="btn secondary" type="submit" data-nojs>{{T "assets.filter.apply"}}</button>
   </div>
 </form>
@@ -62,12 +63,12 @@
       <thead>
         <tr>
           <th class="sel-col"><label class="check"><input type="checkbox" data-select-all="items" aria-label="{{T "assets.select_all"}}">{{template "check-box"}}</label></th>
-          <th>{{T "assets.col.name"}}</th>
-          <th>{{T "assets.col.location"}}</th>
-          <th>{{T "assets.col.status"}}</th>
-          <th class="col-wide">{{T "assets.col.tags"}}</th>
-          <th class="num col-wide">{{T "assets.col.qty"}}</th>
-          <th class="num col-wide">{{T "assets.col.birthday"}}</th>
+          {{with index $v.Sort.Cols "name"}}<th{{with .Aria}} aria-sort="{{.}}"{{end}}><a class="sort" href="{{.URL}}">{{T "assets.col.name"}}{{if .Aria}}{{template "icon-chevron-down"}}{{end}}</a></th>{{end}}
+          {{with index $v.Sort.Cols "location"}}<th{{with .Aria}} aria-sort="{{.}}"{{end}}><a class="sort" href="{{.URL}}">{{T "assets.col.location"}}{{if .Aria}}{{template "icon-chevron-down"}}{{end}}</a></th>{{end}}
+          {{with index $v.Sort.Cols "status"}}<th{{with .Aria}} aria-sort="{{.}}"{{end}}><a class="sort" href="{{.URL}}">{{T "assets.col.status"}}{{if .Aria}}{{template "icon-chevron-down"}}{{end}}</a></th>{{end}}
+          {{with index $v.Sort.Cols "tags"}}<th class="col-wide"{{with .Aria}} aria-sort="{{.}}"{{end}}><a class="sort" href="{{.URL}}">{{T "assets.col.tags"}}{{if .Aria}}{{template "icon-chevron-down"}}{{end}}</a></th>{{end}}
+          {{with index $v.Sort.Cols "qty"}}<th class="num col-wide"{{with .Aria}} aria-sort="{{.}}"{{end}}><a class="sort" href="{{.URL}}">{{T "assets.col.qty"}}{{if .Aria}}{{template "icon-chevron-down"}}{{end}}</a></th>{{end}}
+          {{with index $v.Sort.Cols "birthday"}}<th class="num col-wide"{{with .Aria}} aria-sort="{{.}}"{{end}}><a class="sort" href="{{.URL}}">{{T "assets.col.birthday"}}{{if .Aria}}{{template "icon-chevron-down"}}{{end}}</a></th>{{end}}
           <th class="actions"><span class="visually-hidden">{{T "common.actions"}}</span></th>
         </tr>
       </thead>

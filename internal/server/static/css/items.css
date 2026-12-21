@@ -93,3 +93,10 @@
 @media (min-width: 640px) {
   .items-filter .filter-toggle { display: none; }
 }
+
+/* Sortable column heads: the head is a link; the sorted one is in --fg with a chevron (down = descending). */
+.items-table th a.sort { display: inline-flex; align-items: center; gap: var(--lucio-space-1); color: inherit; text-decoration: none; }
+.items-table th a.sort:hover { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; }
+.items-table th[aria-sort] a.sort { color: var(--fg); }
+.items-table th a.sort svg.i { width: 12px; height: 12px; }
+.items-table th[aria-sort="ascending"] a.sort svg.i { transform: rotate(180deg); }

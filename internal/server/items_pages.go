@@ -84,6 +84,7 @@ type itemsListView struct {
 	Locations   []locOption
 	Tags        []db.Tag
 	ListURL     string // this list with its query: where lifecycle posts come back to
+	Sort        itemsSort
 	HasAnyItems bool
 }
 
@@ -369,4 +370,113 @@ func sortedKeys(m map[string]string) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// itemsSort is the list's ordering (?sort=<column>&dir=asc|desc) and, per
+// sortable column, the link its header carries.
+type itemsSort struct {
+	By, Dir string // "" = the stored order
+	Cols    map[string]sortCol
+}
+
+type sortCol struct {
+	URL  string // the list sorted by this column (reversed when it already is)
+	Aria string // aria-sort of the header: "ascending", "descending" or ""
+}
+
+var itemSortColumns = []string{"name", "location", "status", "tags", "qty", "birthday"}
+
+// statusRank orders statuses as the filter lists them, not by spelling.
+var statusRank = map[string]int{"In Use": 0, "In Storage": 1, "Borrowed": 2, "Lost": 3, "Disposed": 4}
+
+// sortItemRows sorts rows in place as the query asks and describes the
+// headers. Rows without a value (no location, no tags, no birthday) come last
+// in either direction; ties fall back to the name.
+func sortItemRows(rows []itemRow, q url.Values) itemsSort {
+	st := itemsSort{Cols: map[string]sortCol{}}
+	for _, c := range itemSortColumns {
+		if q.Get("sort") == c {
+			st.By = c
+		}
+	}
+	if st.By != "" {
+		st.Dir = "asc"
+		if q.Get("dir") == "desc" {
+			st.Dir = "desc"
+		}
+	}
+	for _, c := range itemSortColumns {
+		n := url.Values{}
+		for k, v := range q {
+			if k != "sort" && k != "dir" && k != "view" {
+				n[k] = v
+			}
+		}
+		col := sortCol{}
+		n.Set("sort", c)
+		if st.By == c {
+			if st.Dir == "asc" {
+				col.Aria = "ascending"
+				n.Set("dir", "desc")
+			} else {
+				col.Aria = "descending"
+			}
+		}
+		col.URL = "/admin/items?" + n.Encode()
+		st.Cols[c] = col
+	}
+	if st.By == "" {
+		return st
+	}
+	fold := func(s string) string { return strings.ToLower(s) }
+	tagKey := func(r itemRow) string {
+		names := make([]string, 0, len(r.Tags))
+		for _, t := range r.Tags {
+			names = append(names, fold(t.Name))
+		}
+		return strings.Join(names, "\x00")
+	}
+	// key returns the row's sort text or number and whether it has one.
+	cmp := func(a, b itemRow) (c int, aHas, bHas bool) {
+		str := func(x, y string) (int, bool, bool) { return strings.Compare(x, y), x != "", y != "" }
+		switch st.By {
+		case "location":
+			return str(fold(a.LocationPath), fold(b.LocationPath))
+		case "status":
+			ra, oka := statusRank[a.Status]
+			rb, okb := statusRank[b.Status]
+			return ra - rb, oka, okb
+		case "tags":
+			return str(tagKey(a), tagKey(b))
+		case "qty":
+			return a.Quantity - b.Quantity, true, true
+		case "birthday":
+			x, y := "", ""
+			if a.Birthday.Valid {
+				x = a.Birthday.String
+			}
+			if b.Birthday.Valid {
+				y = b.Birthday.String
+			}
+			return str(x, y)
+		}
+		return 0, true, true // "name": the tie-break below does it
+	}
+	sort.SliceStable(rows, func(i, j int) bool {
+		c, aHas, bHas := cmp(rows[i], rows[j])
+		if aHas != bHas {
+			return aHas // empty values last, whatever the direction
+		}
+		if c == 0 || (!aHas && !bHas) {
+			c = strings.Compare(fold(rows[i].Name), fold(rows[j].Name))
+			if st.By != "name" {
+				return c < 0 // ties stay A to Z
+			}
+		}
+		if st.Dir == "desc" {
+			return c > 0
+		}
+		return c < 0
+	})
+	return st
 }
