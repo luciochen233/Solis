@@ -24,7 +24,7 @@
     {{with $n.Description}}<p>{{.}}</p>{{end}}
     <p class="data loc-facts">
       {{if $n.IsDefault}}<span class="tag">{{T "locations.default"}}</span>{{end}}{{template "lifecycle" $n.LifecycleState}}
-      <span>{{Tn "locations.n_items" $v.ItemCount}}{{if ne $n.Direct $n.Total}} · {{Tn "location.in_all" $n.Total}}{{end}}{{if $v.Children}} · {{Tn "locations.sub_n" (len $v.Children)}}{{end}}{{if $n.IsArray}} · {{TF "location.grid_fact" $n.GridRows $n.GridCols}}{{end}}</span>
+      <span><span data-item-count data-n="{{$v.ItemCount}}">{{Tn "locations.n_items" $v.ItemCount}}</span>{{if ne $n.Direct $n.Total}} · {{Tn "location.in_all" $n.Total}}{{end}}{{if $v.Children}} · {{Tn "locations.sub_n" (len $v.Children)}}{{end}}{{if $n.IsArray}} · {{TF "location.grid_fact" $n.GridRows $n.GridCols}}{{end}}</span>
     </p>
   </div>
   <div class="actions">

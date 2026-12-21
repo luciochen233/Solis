@@ -13,8 +13,6 @@
 
   // ------------------------------------------------------------------ after a move
 
-  function countLine() { return $('[data-item-count]'); }
-
   // removeRows(ids): the moved items leave this page; the count follows. When the table
   // is empty the page reloads to show its empty state.
   function removeRows(ids) {
@@ -23,11 +21,11 @@
       var tr = table && table.querySelector('tr[data-item-id="' + id + '"]');
       if (tr) { tr.parentNode.removeChild(tr); gone++; }
     });
-    var line = countLine();
-    if (line) {
-      var n = Math.max(0, Number(line.getAttribute('data-n') || 0) - gone);
-      line.setAttribute('data-n', String(n));
-      line.textContent = S().tn('locjs.items', n);
+    var lines = doc.querySelectorAll('[data-item-count]');   // the head's facts and the Items section
+    for (var i = 0; i < lines.length; i++) {
+      var n = Math.max(0, Number(lines[i].getAttribute('data-n') || 0) - gone);
+      lines[i].setAttribute('data-n', String(n));
+      lines[i].textContent = S().tn('locjs.items', n);
     }
     S().syncSelection('items');
     if (table && !table.querySelector('tbody tr')) return false;

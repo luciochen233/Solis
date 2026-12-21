@@ -10,8 +10,8 @@
     <p class="data">{{Tn "print.sheet_count" (len $v.Labels)}}</p>
   </div>
   <div class="actions">
-    {{if $v.Labels}}<button class="btn primary" type="button" data-print-page>{{template "icon-printer"}}{{T "print.print"}}</button>{{end}}
     <a class="btn secondary" href="{{$v.BackHref}}">{{T "print.back"}}</a>
+    {{if $v.Labels}}<button class="btn primary" type="button" data-print-page>{{template "icon-printer"}}{{T "print.print"}}</button>{{end}}
   </div>
 </div>
 {{if $v.Labels}}
