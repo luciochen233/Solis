@@ -105,7 +105,7 @@
   function applyLimit(p) {
     if (!p.list) return;
     var rows = rowsOf(p), n = rows.length, lim = limit();
-    var over = n > lim;
+    var over = n > lim + 2; // two rows of slack: never hide just one or two
     rows.forEach(function (row, i) { row.classList.toggle('is-over', over && i >= lim); });
     var more = $(':scope > [data-more]', p.list.parentNode);
     if (!more) return;

@@ -361,7 +361,7 @@ func finishPlace(p *HomePlace) int {
 	for _, c := range p.Children {
 		p.Below += finishPlace(c)
 	}
-	if len(p.Items) > homeLimitDesktop {
+	if len(p.Items) > homeLimitDesktop+2 { // two rows of slack, as home.js applyLimit
 		for i := homeLimitDesktop; i < len(p.Items); i++ {
 			p.Items[i].Hidden = true
 			p.HiddenRows++
