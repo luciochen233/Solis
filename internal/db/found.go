@@ -87,8 +87,19 @@ func (d *DB) CreateFoundReport(r *FoundReport) (int64, error) {
 
 // ListFoundReports returns the user's most recent reports, newest first.
 func (d *DB) ListFoundReports(uid int64, limit int) ([]FoundReport, error) {
+	return d.listFoundReports(uid, limit, "id DESC")
+}
+
+// ListFoundReportsOpenFirst is ListFoundReports with the open reports (not
+// handled) first, each part newest first, so the limit never hides an open
+// report behind handled ones (the Found reports page).
+func (d *DB) ListFoundReportsOpenFirst(uid int64, limit int) ([]FoundReport, error) {
+	return d.listFoundReports(uid, limit, "handled_at IS NOT NULL, id DESC")
+}
+
+func (d *DB) listFoundReports(uid int64, limit int, order string) ([]FoundReport, error) {
 	rows, err := d.Conn.Query(`SELECT `+foundReportColumns+`
-		FROM found_reports WHERE user_id = ? ORDER BY id DESC LIMIT ?`, uid, limit)
+		FROM found_reports WHERE user_id = ? ORDER BY `+order+` LIMIT ?`, uid, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -128,9 +139,12 @@ func (d *DB) ListUnsentFoundReports(since time.Time) ([]FoundReport, error) {
 	return scanFoundReports(rows)
 }
 
-// MarkFoundReportEmailed records that a report went out by mail.
-func (d *DB) MarkFoundReportEmailed(id int64) error {
-	_, err := d.Conn.Exec("UPDATE found_reports SET emailed = 1, mailed_at = datetime('now') WHERE id = ?", id)
+// MarkFoundReportEmailed records that a report went out by mail, as it was
+// when read (followups = what the mail carried). Details the finder added
+// while the mail was being sent bumped followups, so the report stays
+// queued and they go out in a mail of their own.
+func (d *DB) MarkFoundReportEmailed(id int64, followups int) error {
+	_, err := d.Conn.Exec("UPDATE found_reports SET emailed = 1, mailed_at = datetime('now') WHERE id = ? AND followups = ?", id, followups)
 	return err
 }
 

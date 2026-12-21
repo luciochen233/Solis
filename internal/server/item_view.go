@@ -2,11 +2,19 @@ package server
 
 import (
 	"database/sql"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
+	"io"
 	"log"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -25,6 +33,7 @@ type itemView struct {
 	URL          string        // the item's canonical page, /<location-slug>/<item-slug>
 	Path         []itemCrumb   // the location path, root first; empty when unassigned
 	LocationID   int64         // 0 when unassigned
+	LocationGone bool          // its location is removed (the item keeps pointing at it)
 	Ref          string        // the short slug as printed on the label, upper case
 	Removed      bool          // lifecycle states
 	Archived     bool          //
@@ -49,7 +58,10 @@ type itemView struct {
 	LostHint     bool          // marked lost and no note for finders
 	Reports      []itemReport  // newest first, at most itemReportsShown
 	ReportCount  int           // all of this item's reports
-	FoundAlert   *itemReport   // the newest report, when it is news
+	OpenReports  int           // reports not marked handled yet
+	FoundAlert   *itemReport   // the newest open report; nil when every report is handled
+	PhotoW       int           // the photo's size in pixels, so the page keeps its place
+	PhotoH       int           // while it loads; 0 when unknown
 	BirthdayHint string        // the purchase date, a hint for logging the birthday
 }
 
@@ -101,6 +113,7 @@ type itemReport struct {
 	Phone   string
 	Email   string
 	Message string
+	Handled bool
 }
 
 const itemReportsShown = 5
@@ -138,6 +151,14 @@ func (s *Server) renderItemOwner(w http.ResponseWriter, r *http.Request, item *d
 	if item.LocationID.Valid {
 		v.LocationID = item.LocationID.Int64
 		v.Path = locationPath(locations, item.LocationID.Int64)
+		for _, l := range locations {
+			if l.ID == item.LocationID.Int64 {
+				v.LocationGone = l.LifecycleState == "removed"
+			}
+		}
+	}
+	if item.ImagePath != "" {
+		v.PhotoW, v.PhotoH = imageSize(filepath.Join(s.cfg.Upload.Dir, filepath.Base(item.ImagePath)))
 	}
 	for _, st := range itemStatuses {
 		v.Statuses = append(v.Statuses, itemStatus{Value: st, Class: statusClass(st), Current: st == item.Status})
@@ -187,9 +208,17 @@ func (s *Server) renderItemOwner(w http.ResponseWriter, r *http.Request, item *d
 			}
 			v.Reports = append(v.Reports, reportRow(rep))
 		}
-		if len(mine) > 0 && !v.Removed && (mine[0].CreatedAt.After(item.UpdatedAt) || item.Status == "Lost") {
-			newest := v.Reports[0]
-			v.FoundAlert = &newest
+		// The alert under the head: reports nobody has marked handled yet (the
+		// same "open" the sidebar counts), newest first.
+		for _, rep := range mine {
+			if rep.Handled() {
+				continue
+			}
+			if v.OpenReports == 0 && !v.Removed {
+				open := reportRow(rep)
+				v.FoundAlert = &open
+			}
+			v.OpenReports++
 		}
 	}
 
@@ -249,6 +278,19 @@ func locationPath(locations []db.Location, id int64) []itemCrumb {
 		id = l.ParentID.Int64
 	}
 	return path
+}
+
+// locationPathText is a location's path as words, "Living Room Cabinet / Box".
+func (s *Server) locationPathText(uid, locID int64) string {
+	locations, err := s.db.ListLocations(uid, true)
+	if err != nil {
+		return ""
+	}
+	var names []string
+	for _, c := range locationPath(locations, locID) {
+		names = append(names, c.Name)
+	}
+	return strings.Join(names, " / ")
 }
 
 // cellName names a container array's cell (0-based row and column): the row
@@ -367,6 +409,7 @@ func reportRow(rep db.FoundReport) itemReport {
 		Phone:   strings.TrimSpace(rep.Phone),
 		Email:   strings.TrimSpace(rep.Email),
 		Message: strings.TrimSpace(rep.Message),
+		Handled: rep.Handled(),
 	}
 	var parts []string
 	for _, p := range []string{rep.IPCity, rep.IPRegion, rep.IPCountry} {
@@ -431,4 +474,54 @@ func (s *Server) itemStatusFail(w http.ResponseWriter, r *http.Request, wantJSON
 		return
 	}
 	http.Error(w, s.i18n.T(key), code)
+}
+
+// imageSize reads an uploaded picture's width and height from its header
+// (JPEG, PNG, GIF, WebP); 0, 0 when it cannot tell.
+func imageSize(path string) (int, int) {
+	f, err := os.Open(path)
+	if err != nil {
+		return 0, 0
+	}
+	defer f.Close()
+	head := make([]byte, 30)
+	n, _ := io.ReadFull(f, head)
+	head = head[:n]
+	if w, h, ok := webpSize(head); ok {
+		return w, h
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return 0, 0
+	}
+	cfg, _, err := image.DecodeConfig(f)
+	if err != nil {
+		return 0, 0
+	}
+	return cfg.Width, cfg.Height
+}
+
+// webpSize reads the canvas size from the first 30 bytes of a WebP file
+// (lossy VP8, lossless VP8L or extended VP8X).
+func webpSize(b []byte) (int, int, bool) {
+	if len(b) < 30 || string(b[0:4]) != "RIFF" || string(b[8:12]) != "WEBP" {
+		return 0, 0, false
+	}
+	switch string(b[12:16]) {
+	case "VP8X":
+		w := int(b[24]) | int(b[25])<<8 | int(b[26])<<16
+		h := int(b[27]) | int(b[28])<<8 | int(b[29])<<16
+		return w + 1, h + 1, true
+	case "VP8L":
+		if b[20] != 0x2f {
+			return 0, 0, false
+		}
+		bits := binary.LittleEndian.Uint32(b[21:25])
+		return int(bits&0x3fff) + 1, int(bits>>14&0x3fff) + 1, true
+	case "VP8 ":
+		if b[23] != 0x9d || b[24] != 0x01 || b[25] != 0x2a {
+			return 0, 0, false
+		}
+		return int(binary.LittleEndian.Uint16(b[26:28]) & 0x3fff), int(binary.LittleEndian.Uint16(b[28:30]) & 0x3fff), true
+	}
+	return 0, 0, false
 }

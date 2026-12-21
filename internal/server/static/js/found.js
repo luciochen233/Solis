@@ -23,6 +23,16 @@
       status.textContent = text;
       if (kind) status.setAttribute('data-kind', kind); else status.removeAttribute('data-kind');
     };
+    var located = function () {
+      label.textContent = attr(button, 'data-done-label');
+      button.disabled = true;
+      button.setAttribute('aria-pressed', 'true');
+      say(attr(button, 'data-located'), 'ok');
+    };
+    // A form that came back (bad email, a limit, a stale page) still holds
+    // the location shared before: say so instead of offering it again.
+    var latField = form.querySelector('[data-found-gps="lat"]');
+    if (latField && latField.value) located();
     button.addEventListener('click', function () {
       button.disabled = true;
       say(attr(button, 'data-locating'), '');
@@ -34,9 +44,7 @@
         set('lat', pos.coords.latitude);
         set('lon', pos.coords.longitude);
         set('accuracy', Math.round(pos.coords.accuracy));
-        label.textContent = attr(button, 'data-done-label');
-        button.setAttribute('aria-pressed', 'true');
-        say(attr(button, 'data-located'), 'ok');
+        located();
       }, function () {
         button.disabled = false;
         say(attr(button, 'data-denied'), 'warn');

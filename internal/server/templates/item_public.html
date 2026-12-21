@@ -6,7 +6,9 @@
 {{define "head"}}<link rel="stylesheet" href="{{asset "css/found.css"}}">{{end}}
 {{define "scripts"}}<script src="{{asset "js/found.js"}}" defer></script>{{end}}
 
-{{define "guest-topbar-end"}}<nav class="lang-switch" aria-label="{{T "found.lang_label"}}">{{range .View.Langs}}<a href="{{.Href}}" hreflang="{{.Code}}" lang="{{.Code}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>{{template "theme-toggle" .}}{{end}}
+{{/* No theme toggle here: a finder's phone already says light or dark (theme.js follows it),
+     and on a 320px screen the toggle pushed the language switch off the page. */}}
+{{define "guest-topbar-end"}}<nav class="lang-switch" aria-label="{{T "found.lang_label"}}">{{range .View.Langs}}<a href="{{.Href}}" hreflang="{{.Code}}" lang="{{.Code}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>{{end}}
 
 {{define "content"}}{{$p := .View}}{{$csrf := .CSRFToken}}
 <div class="finder">
@@ -82,9 +84,9 @@
       <input type="hidden" name="csrf_token" value="{{$csrf}}">
       {{with $p.LangPost}}<input type="hidden" name="lang" value="{{.}}">{{end}}
       {{with $p.Token}}<input type="hidden" name="report" value="{{.}}">{{end}}
-      <input type="hidden" name="gps_lat" data-found-gps="lat">
-      <input type="hidden" name="gps_lon" data-found-gps="lon">
-      <input type="hidden" name="gps_accuracy" data-found-gps="accuracy">
+      <input type="hidden" name="gps_lat" data-found-gps="lat" value="{{$p.Form.Lat}}">
+      <input type="hidden" name="gps_lon" data-found-gps="lon" value="{{$p.Form.Lon}}">
+      <input type="hidden" name="gps_accuracy" data-found-gps="accuracy" value="{{$p.Form.Accuracy}}">
       <div class="found-trap" aria-hidden="true"><label>{{T "found.trap"}} <input name="website" tabindex="-1" autocomplete="off"></label></div>
       <div class="field">
         <label for="found-message">{{T "found.message_label"}}</label>

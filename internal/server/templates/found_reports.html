@@ -15,7 +15,7 @@
     <h3 id="report-{{$r.ID}}-h" class="report-item">{{if $r.ItemID.Valid}}<a href="/s/{{$r.Slug}}">{{$r.ItemName}}</a>{{else}}{{$r.ItemName}}{{end}}</h3>
     {{if $r.Handled}}<span class="pill s-success"><span class="dot"></span>{{T "foundadmin.handled"}}</span>{{else}}<span class="pill s-warning"><span class="dot"></span>{{T "foundadmin.open"}}</span>{{end}}
   </header>
-  <p class="lucio-data report-when"><time datetime="{{$r.ISO}}" data-found-time>{{$r.UTC}}</time><span class="report-ago" data-found-ago="{{$r.ISO}}"></span>{{with $r.Place}} · <span>{{.}}</span>{{end}} · <span>{{if $r.Emailed}}{{T "foundadmin.emailed"}}{{else}}{{T "foundadmin.not_emailed"}}{{end}}</span>{{if not $r.ItemID.Valid}} · <span>{{T "foundadmin.item_deleted"}}</span>{{end}}</p>
+  <p class="lucio-data report-when"><time datetime="{{$r.ISO}}" data-found-time>{{$r.UTC}}</time><span class="report-ago" data-found-ago="{{$r.ISO}}"></span>{{with $r.Place}} · <span>{{.}}</span>{{end}} · <span>{{T $r.MailWord}}</span>{{if not $r.ItemID.Valid}} · <span>{{T "foundadmin.item_deleted"}}</span>{{end}}</p>
 
   {{if $r.Message}}<blockquote class="report-msg">{{$r.Message}}</blockquote>{{else}}<p class="report-none">{{T "foundadmin.no_message"}}</p>{{end}}
 
@@ -39,21 +39,21 @@
 
   <footer class="card-foot report-foot">
     {{if or $r.TelHref $r.MailHref}}<div class="report-reach">
-      {{with $r.TelHref}}<a class="btn secondary compact" href="{{.}}">{{template "icon-found-phone"}}{{T "foundadmin.call"}}</a>{{end}}
-      {{with $r.SMSHref}}<a class="btn secondary compact" href="{{.}}">{{template "icon-found-message"}}{{T "foundadmin.text"}}</a>{{end}}
-      {{with $r.MailHref}}<a class="btn secondary compact" href="{{.}}">{{template "icon-found-mail"}}{{T "foundadmin.reply"}}</a>{{end}}
+      {{with $r.TelHref}}<a class="btn secondary compact" href="{{.}}" aria-describedby="report-{{$r.ID}}-h">{{template "icon-found-phone"}}{{T "foundadmin.call"}}</a>{{end}}
+      {{with $r.SMSHref}}<a class="btn secondary compact" href="{{.}}" aria-describedby="report-{{$r.ID}}-h">{{template "icon-found-message"}}{{T "foundadmin.text"}}</a>{{end}}
+      {{with $r.MailHref}}<a class="btn secondary compact" href="{{.}}" aria-describedby="report-{{$r.ID}}-h">{{template "icon-found-mail"}}{{T "foundadmin.reply"}}</a>{{end}}
     </div>{{end}}
     <div class="report-manage">
       <form method="post" action="/admin/found/handled/{{$r.ID}}">
         <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
         {{if $r.Handled}}<input type="hidden" name="handled" value="0">
-        <button type="submit" class="btn ghost compact">{{template "icon-undo-2"}}{{T "foundadmin.reopen"}}</button>
+        <button type="submit" class="btn ghost compact" aria-describedby="report-{{$r.ID}}-h">{{template "icon-undo-2"}}{{T "foundadmin.reopen"}}</button>
         {{else}}<input type="hidden" name="handled" value="1">
-        <button type="submit" class="btn secondary compact">{{template "icon-check"}}{{T "foundadmin.mark_handled"}}</button>{{end}}
+        <button type="submit" class="btn secondary compact" aria-describedby="report-{{$r.ID}}-h">{{template "icon-check"}}{{T "foundadmin.mark_handled"}}</button>{{end}}
       </form>
       <form method="post" action="/admin/found/delete/{{$r.ID}}">
         <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-        <button type="submit" class="btn ghost compact" data-confirm="{{T "foundadmin.delete_confirm"}}">{{template "icon-trash-2"}}<span class="txt">{{T "foundadmin.delete"}}</span></button>
+        <button type="submit" class="btn ghost compact" aria-describedby="report-{{$r.ID}}-h" data-confirm="{{T "foundadmin.delete_confirm"}}">{{template "icon-trash-2"}}<span class="txt">{{T "foundadmin.delete"}}</span></button>
       </form>
     </div>
   </footer>

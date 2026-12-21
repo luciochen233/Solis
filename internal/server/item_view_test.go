@@ -260,3 +260,107 @@ func TestItemViewHelpers(t *testing.T) {
 		t.Errorf("locationPath: %+v", path)
 	}
 }
+
+// The alert under the head counts the item's open reports only: once every
+// report is marked handled on the Found reports page, it goes.
+func TestItemPageFoundAlertFollowsHandled(t *testing.T) {
+	s, mux, cookie, boxSlug, slug := renderEnv(t, "en")
+	page := "/" + boxSlug + "/" + slug
+	body := itemRequest(mux, cookie, "GET", page, nil, "").Body.String()
+	if !strings.Contains(body, "Reported found") || !strings.Contains(body, `href="/admin/found#report-`) {
+		t.Fatal("an open report gives no alert, or the report has no link to the Found reports page")
+	}
+	reports, _ := s.db.ListFoundReports(1, 10)
+	for _, r := range reports {
+		if err := s.db.SetFoundReportHandled(1, r.ID, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	body = itemRequest(mux, cookie, "GET", page, nil, "").Body.String()
+	if strings.Contains(body, "Reported found") || strings.Contains(body, "open found reports") {
+		t.Error("the alert stays after every report is handled")
+	}
+	if !strings.Contains(body, `id="found-reports"`) || !strings.Contains(body, ">Handled<") {
+		t.Error("a handled report should still be listed, marked Handled")
+	}
+}
+
+// Remove, Archive and Restore on a missing item change nothing and say so
+// with the not-found page, never with a success toast.
+func TestItemLifecycleMissingItem(t *testing.T) {
+	_, mux, cookie, boxSlug, slug := renderEnv(t, "en")
+	for _, action := range []string{"remove", "archive", "restore"} {
+		rec := itemRequest(mux, cookie, "POST", "/admin/items/"+action+"/99999", url.Values{"next": {"/" + boxSlug + "/" + slug}}, "")
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s of a missing item: %d, want 404", action, rec.Code)
+		}
+		if got := flashOf(rec); got != "" {
+			t.Errorf("%s of a missing item queued a toast: %q", action, got)
+		}
+	}
+	rec := itemRequest(mux, cookie, "POST", "/admin/items/archive/1", url.Values{"next": {"/" + boxSlug + "/" + slug}}, "")
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/"+boxSlug+"/"+slug || !strings.Contains(flashOf(rec), "toast.item.archived") {
+		t.Errorf("archive from the item page: %d %q %q", rec.Code, rec.Header().Get("Location"), flashOf(rec))
+	}
+}
+
+// The owner on an old location URL is sent on with a 302 (the canonical URL
+// changes whenever the item moves) and keeps the query (?as=guest).
+func TestItemPageOldLocationRedirect(t *testing.T) {
+	_, mux, cookie, boxSlug, slug := renderEnv(t, "en")
+	rec := itemRequest(mux, cookie, "GET", "/somewhere-else/"+slug+"?as=guest", nil, "")
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/"+boxSlug+"/"+slug+"?as=guest" {
+		t.Errorf("old location URL: %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+}
+
+// A move from the item page names the new place in its toast; a refused one
+// (another user's or a missing location) answers with the not-found page.
+func TestItemMoveToastAndRefusal(t *testing.T) {
+	s, mux, cookie, _, _ := renderEnv(t, "en")
+	shelf, _ := s.db.CreateLocation(1, "Shelf", "", sql.NullInt64{}, "")
+	rec := itemRequest(mux, cookie, "POST", "/admin/items/move", url.Values{"item_id": {"1"}, "location_id": {id(shelf.ID)}, "next": {"item"}}, "")
+	if got := flashOf(rec); !strings.Contains(got, "toast.item.moved") || !strings.Contains(got, "Shelf") {
+		t.Errorf("move toast: %q", got)
+	}
+	rec = itemRequest(mux, cookie, "POST", "/admin/items/move", url.Values{"item_id": {"1"}, "location_id": {"99999"}, "next": {"item"}}, "")
+	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "<html") {
+		t.Errorf("refused move from the page: %d, want the 404 page", rec.Code)
+	}
+}
+
+func TestWebpSize(t *testing.T) {
+	head := func(chunk string, tail ...byte) []byte {
+		b := append([]byte("RIFF\x00\x00\x00\x00WEBP"+chunk), make([]byte, 30)...)
+		copy(b[16:], tail)
+		return b[:30]
+	}
+	// VP8X: canvas 900 x 943 (stored minus one, 24-bit little endian at 24 and 27).
+	x := head("VP8X")
+	x[24], x[25], x[26] = 0x83, 0x03, 0
+	x[27], x[28], x[29] = 0xae, 0x03, 0
+	if w, h, ok := webpSize(x); !ok || w != 900 || h != 943 {
+		t.Errorf("VP8X: %d x %d %v", w, h, ok)
+	}
+	// VP8L: signature 0x2f, then 14 bits width-1 and 14 bits height-1.
+	l := head("VP8L")
+	l[20] = 0x2f
+	bits := uint32(259) | uint32(899)<<14 // 260 x 900
+	l[21], l[22], l[23], l[24] = byte(bits), byte(bits>>8), byte(bits>>16), byte(bits>>24)
+	if w, h, ok := webpSize(l); !ok || w != 260 || h != 900 {
+		t.Errorf("VP8L: %d x %d %v", w, h, ok)
+	}
+	// VP8: start code 9d 01 2a, then 14-bit width and height.
+	v := head("VP8 ")
+	v[23], v[24], v[25] = 0x9d, 0x01, 0x2a
+	v[26], v[27], v[28], v[29] = 0x84, 0x03, 0xdc, 0x00 // 900 x 220
+	if w, h, ok := webpSize(v); !ok || w != 900 || h != 220 {
+		t.Errorf("VP8: %d x %d %v", w, h, ok)
+	}
+	if _, _, ok := webpSize([]byte("not a picture at all, no, not one")); ok {
+		t.Error("webpSize accepted something that is not WebP")
+	}
+	if w, h := imageSize("/nonexistent/picture.webp"); w != 0 || h != 0 {
+		t.Error("imageSize of a missing file")
+	}
+}

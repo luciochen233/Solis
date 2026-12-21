@@ -24,8 +24,9 @@ import (
 //     still accumulate under Found Reports and are sent when the day rolls
 //     over (or are visible in the admin UI regardless).
 //
-// The queue is simply the reports with emailed = 0 from the last 24 hours, so
-// a restart loses nothing.
+// The queue is simply the reports with emailed = 0 from the last
+// foundMailWindow, so a restart (or a mail server that is down for days)
+// loses nothing within that window.
 type foundMailState struct {
 	mu      sync.Mutex
 	running bool
@@ -45,6 +46,11 @@ const (
 	// and the owner should get one mail with both. A report that already has
 	// details added is due at once.
 	defaultFoundMailGrace = 3 * time.Minute
+	// foundMailWindow is how far back unsent reports are still mailed: long
+	// enough to ride out a mail outage or a server that was off for days,
+	// short enough that switching mail on for the first time does not send
+	// a pile of old reports (those are on the Found reports page).
+	foundMailWindow = 7 * 24 * time.Hour
 )
 
 // kickFoundMail makes sure pending reports get emailed. It returns at once;
@@ -89,7 +95,7 @@ func (s *Server) kickFoundMail() {
 // flushFoundMail sends what is due and returns how long until the next
 // deferred email is due (0 when nothing is waiting).
 func (s *Server) flushFoundMail() time.Duration {
-	reports, err := s.db.ListUnsentFoundReports(time.Now().Add(-24 * time.Hour))
+	reports, err := s.db.ListUnsentFoundReports(time.Now().Add(-foundMailWindow))
 	if err != nil {
 		log.Printf("found mail: listing pending reports failed: %v", err)
 		return foundMailRetryAfter
@@ -104,23 +110,34 @@ func (s *Server) flushFoundMail() time.Duration {
 	}
 
 	// Group by item (and so by owner), keeping the order in which items
-	// first appear. A report still in its grace period waits (with its
-	// item's others, so they go out together).
+	// first appear. A group is due when its earliest report is: a report
+	// with details added is due at once, a bare one after the grace period.
+	// So the grace period delays a group by at most that much; newer reports
+	// arriving meanwhile can never keep pushing it back (a stream of reports
+	// for one item must not hold the first one back for ever).
 	var order []string
 	groups := map[string][]db.FoundReport{}
-	held := map[string]bool{}
+	groupDue := map[string]time.Time{}
 	for _, r := range reports {
 		key := fmt.Sprintf("%d/%s", r.UserID, r.Slug)
+		due := r.CreatedAt
 		if s.foundMailGrace > 0 && r.Followups == 0 {
-			if due := r.CreatedAt.Add(s.foundMailGrace); time.Now().Before(due) {
-				held[key] = true
-				deferUntil(time.Until(due))
-			}
+			due = due.Add(s.foundMailGrace)
 		}
 		if _, seen := groups[key]; !seen {
 			order = append(order, key)
+			groupDue[key] = due
+		} else if due.Before(groupDue[key]) {
+			groupDue[key] = due
 		}
 		groups[key] = append(groups[key], r)
+	}
+	held := map[string]bool{}
+	for key, due := range groupDue {
+		if time.Now().Before(due) {
+			held[key] = true
+			deferUntil(time.Until(due))
+		}
 	}
 
 	every := s.foundMailEvery
@@ -176,7 +193,7 @@ func (s *Server) flushFoundMail() time.Duration {
 			continue
 		}
 		for _, r := range group {
-			if err := s.db.MarkFoundReportEmailed(r.ID); err != nil {
+			if err := s.db.MarkFoundReportEmailed(r.ID, r.Followups); err != nil {
 				log.Printf("found report #%d: marking emailed failed: %v", r.ID, err)
 			}
 		}

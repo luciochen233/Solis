@@ -469,7 +469,7 @@ func TestGuestNeverSeesTheLocationSlug(t *testing.T) {
 	if rec := get(mux, "/s/"+link.Slug, cookie); rec.Header().Get("Location") != "/"+attic.Slug+"/"+link.Slug {
 		t.Errorf("owner /s/: %q", rec.Header().Get("Location"))
 	}
-	if rec := get(mux, "/elsewhere/"+link.Slug, cookie); rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/"+attic.Slug+"/"+link.Slug {
+	if rec := get(mux, "/elsewhere/"+link.Slug, cookie); rec.Code != http.StatusFound || rec.Header().Get("Location") != "/"+attic.Slug+"/"+link.Slug {
 		t.Errorf("owner wrong location: %d %q", rec.Code, rec.Header().Get("Location"))
 	}
 	if rec := get(mux, "/"+attic.Slug+"/"+link.Slug, cookie); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Blue umbrella") {

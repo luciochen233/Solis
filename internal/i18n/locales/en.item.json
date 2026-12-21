@@ -18,6 +18,7 @@
   "item.report_gps": "location shared",
   "item.report_contact_given": "contact given",
   "item.see_report": "See report",
+  "item.see_reports": "See reports",
   "item.lost_title": "Marked lost",
   "item.lost_body": "Finders who scan its label see your contact. Add a note for them: a reward, how to return it.",
   "item.add_note": "Add a note",
@@ -47,7 +48,7 @@
   "item.delete_confirm": "Delete forever?",
   "item.label": "Label",
   "item.label_size": "50 × 15 mm",
-  "item.label_alt": "The label of %s, as it prints",
+  "item.label_alt": "The label of %s",
   "item.label_unavailable": "Label preview unavailable.",
   "item.print_label": "Print label",
   "item.download_label": "Download",
@@ -85,8 +86,11 @@
   "item.open_receipt_pdf": "Open receipt (PDF)",
   "item.js.copied": "Copied",
   "item.js.copy_failed": "Select and copy",
-  "item.js.failed": "That did not work",
   "item.js.move_title": "Move %s",
   "toast.item.status_set": "Marked as %s",
-  "toast.item.moved": "Item moved"
+  "toast.item.moved": "Moved to %s",
+  "item.found_alert_many": "%d open found reports",
+  "item.report_open": "Open",
+  "item.report_handled": "Handled",
+  "item.report_open_link": "Open in found reports"
 }

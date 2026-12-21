@@ -798,6 +798,9 @@ func routeCases() map[string]func(e *isoEnv) {
 		// Public pages: B gets exactly what a guest gets.
 		"GET /s/{slug}": func(e *isoEnv) {
 			e.guestViewOnly("/s/" + e.aSlug)
+			// The owner's "view as finder" is the owner's alone: B asking for
+			// it gets exactly the guest page (no preview note, no owner link).
+			e.guestViewOnly("/s/" + e.aSlug + "?as=guest")
 			e.guestViewOnly("/s/" + e.aLinkSlug)
 			e.removedIsGone("/s/"+e.aLinkSlug, func(state string) {
 				switch state {

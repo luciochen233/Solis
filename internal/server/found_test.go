@@ -833,3 +833,212 @@ func TestContactPartsAndTelHref(t *testing.T) {
 		}
 	}
 }
+
+// ---- QA additions (2026-12-20)
+
+// A location the finder already shared survives a form that comes back (bad
+// email, a limit, a stale page): it is in the hidden fields again, and it is
+// stored once the form goes through.
+func TestFoundFormKeepsSharedLocation(t *testing.T) {
+	s := webTestServer(t, nil)
+	_, slug := addItem(t, s, "Camera strap")
+	mux := foundMux(s)
+	cookie := followupCookie(t, postFound(mux, slug, "10.0.0.1", url.Values{}, nil))
+
+	sent := url.Values{"report": {cookie.Value}, "email": {"nope"}, "gps_lat": {"48.8584"}, "gps_lon": {"2.2945"}, "gps_accuracy": {"12"}}
+	rec := postFound(mux, slug, "10.0.0.1", sent, nil)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("bad email: %d", rec.Code)
+	}
+	for _, want := range []string{`name="gps_lat" data-found-gps="lat" value="48.8584"`, `name="gps_lon" data-found-gps="lon" value="2.2945"`, `name="gps_accuracy" data-found-gps="accuracy" value="12"`} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("the form came back without %q", want)
+		}
+	}
+	sent.Set("email", "me@example.test")
+	if rec := postFound(mux, slug, "10.0.0.1", sent, nil); location(rec) != "/s/"+slug+"?reported=more" {
+		t.Fatalf("resend: %d %q", rec.Code, location(rec))
+	}
+	if reports, _ := s.db.ListFoundReports(1, 10); len(reports) != 1 || !reports[0].GPSLat.Valid || reports[0].GPSLat.Float64 != 48.8584 {
+		t.Errorf("location not stored: %+v", reports)
+	}
+}
+
+// Details from a browser that lost its follow-up cookie go to the report the
+// same address just sent; once that report takes no more, they are filed as
+// a new report (or the form comes back under a limit), never dropped.
+func TestFoundDetailsWithoutCookieAreNeverDropped(t *testing.T) {
+	s := webTestServer(t, nil)
+	_, slug := addItem(t, s, "Umbrella")
+	mux := foundMux(s)
+	postFound(mux, slug, "10.0.0.7", url.Values{}, nil)
+	for i := 1; i <= foundFollowupMax; i++ {
+		rec := postFound(mux, slug, "10.0.0.7", url.Values{"message": {"note " + strconv.Itoa(i)}}, nil)
+		if location(rec) != "/s/"+slug+"?reported=more" {
+			t.Fatalf("details %d: %d %q", i, rec.Code, location(rec))
+		}
+	}
+	reports, _ := s.db.ListFoundReports(1, 10)
+	if len(reports) != 1 || reports[0].Message != "note 3" || reports[0].Followups != foundFollowupMax {
+		t.Fatalf("after %d additions: %+v", foundFollowupMax, reports)
+	}
+	// One more: the stored report is full. With the per-address minute used
+	// up, the form comes back with what was typed...
+	s.foundIPLimiter = httpguard.NewRateLimiter(time.Minute)
+	s.foundIPLimiter.Allow("10.0.0.7")
+	rec := postFound(mux, slug, "10.0.0.7", url.Values{"message": {"note 4"}}, nil)
+	if rec.Code != http.StatusTooManyRequests || !strings.Contains(rec.Body.String(), "note 4") {
+		t.Errorf("full report under a limit: %d, want the form back with the text", rec.Code)
+	}
+	// ...and without the limit it is a report of its own.
+	s.foundIPLimiter = httpguard.NewRateLimiter(0)
+	if rec := postFound(mux, slug, "10.0.0.7", url.Values{"message": {"note 4"}}, nil); location(rec) != "/s/"+slug+"?reported=more" {
+		t.Errorf("full report: %d %q", rec.Code, location(rec))
+	}
+	if reports, _ := s.db.ListFoundReports(1, 10); len(reports) != 2 || reports[0].Message != "note 4" {
+		t.Errorf("the fourth note was not kept: %+v", reports)
+	}
+}
+
+// Nothing a finder sends becomes markup on the owner's page: every field is
+// text there, and a long body is cut to the limits before it is stored.
+func TestFoundReportFieldsAreTextOnTheOwnersPage(t *testing.T) {
+	s := webTestServer(t, nil)
+	_, slug := addItem(t, s, `Lamp <b>"quoted"</b>`)
+	mux := foundAdminMux(s)
+	huge := strings.Repeat("A", 100*1024)
+	postFound(mux, slug, "10.0.0.1", url.Values{
+		"message": {`<script>alert(1)</script> <a href="javascript:alert(2)">x</a> javascript:alert(3) ` + huge},
+		"phone":   {`"><svg onload=alert(4)>`},
+		"email":   {"evil@example.test\r\nBcc: other@example.test"},
+		"gps_lat": {`1"><script>`},
+	}, map[string]string{"User-Agent": `<img src=x onerror=alert(5)>`})
+	reports, _ := s.db.ListFoundReports(1, 10)
+	if len(reports) != 1 {
+		// The bad email sends the form back: nothing stored yet. Send it without.
+		postFound(mux, slug, "10.0.0.1", url.Values{
+			"message": {`<script>alert(1)</script> <a href="javascript:alert(2)">x</a> javascript:alert(3) ` + huge},
+			"phone":   {`"><svg onload=alert(4)>`},
+		}, map[string]string{"User-Agent": `<img src=x onerror=alert(5)>`})
+		reports, _ = s.db.ListFoundReports(1, 10)
+	}
+	if len(reports) != 1 {
+		t.Fatalf("reports: %d", len(reports))
+	}
+	r := reports[0]
+	if n := len([]rune(r.Message)); n > 600 || r.Email != "" || r.GPSLat.Valid || strings.ContainsAny(r.Phone, "<>\"") {
+		t.Errorf("stored unclean values: message %d runes, email %q, phone %q, gps %v", n, r.Email, r.Phone, r.GPSLat)
+	}
+	body := withoutScripts(get(mux, "/admin/found", sessionCookie(t, s)).Body.String())
+	for _, bad := range []string{"<script>alert", `href="javascript:`, "<svg onload", "<img src=x", "<b>&#34;quoted"} {
+		if strings.Contains(body, bad) {
+			t.Errorf("owner page carries %q unescaped", bad)
+		}
+	}
+	for _, want := range []string{"&lt;script&gt;alert(1)&lt;/script&gt;", "&lt;img src=x onerror=alert(5)&gt;", "Lamp &lt;b&gt;&#34;quoted&#34;&lt;/b&gt;"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("owner page lacks the escaped text %q", want)
+		}
+	}
+}
+
+// The grace period delays an item's mail by at most that much: reports that
+// keep arriving for the same item cannot hold the first one back.
+func TestFoundMailGraceCannotBeExtended(t *testing.T) {
+	host, port, got := smtptest.Start(t)
+	s := webTestServer(t, func(c *config.Config) { c.Found.NotifyTo = "owner@example.test" })
+	s.mailer = notify.Mailer{Host: host, Port: port, From: "solis@example.test"}
+	s.foundMailGrace = 600 * time.Millisecond
+	s.foundMailEvery = time.Hour
+	_, slug := addItem(t, s, "Scooter")
+	mux := foundMux(s)
+
+	start := time.Now()
+	postFound(mux, slug, "10.0.0.1", url.Values{}, nil)
+	// A new bare report every 200 ms, each with its own grace period.
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 2; ; i++ {
+			select {
+			case <-stop:
+				return
+			case <-time.After(200 * time.Millisecond):
+				postFound(mux, slug, "10.0.1."+strconv.Itoa(i), url.Values{}, nil)
+			}
+		}
+	}()
+	msg := waitMail(t, got, 5*time.Second)
+	close(stop)
+	<-done
+	// created_at has one-second resolution, so allow for that.
+	if waited := time.Since(start); waited > 2500*time.Millisecond {
+		t.Errorf("first report mailed after %s, want about the grace period", waited)
+	}
+	if !strings.Contains(msg.Data, "Scooter") {
+		t.Errorf("mail: %s", msg.Data)
+	}
+}
+
+// Details a finder adds while the report's mail is being sent are not lost:
+// the report stays queued for them.
+func TestFoundDetailsDuringSendStayQueued(t *testing.T) {
+	s := webTestServer(t, nil)
+	_, slug := addItem(t, s, "Helmet")
+	postFound(foundMux(s), slug, "10.0.0.1", url.Values{}, nil)
+	read, _ := s.db.ListUnsentFoundReports(time.Now().Add(-time.Hour)) // what the pump mails
+	if len(read) != 1 {
+		t.Fatalf("queue: %d", len(read))
+	}
+	if err := s.db.AddFoundReportDetails(read[0].ID, db.FoundDetails{Message: "at the gate"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.db.MarkFoundReportEmailed(read[0].ID, read[0].Followups); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := s.db.ListUnsentFoundReports(time.Now().Add(-time.Hour)); len(again) != 1 || again[0].Message != "at the gate" {
+		t.Errorf("details added during the send left the queue: %+v", again)
+	}
+}
+
+// A report that could not be mailed for a few days (mail server down,
+// server off) still goes out; a report older than the window does not.
+func TestFoundMailWindow(t *testing.T) {
+	host, port, got := smtptest.Start(t)
+	s := webTestServer(t, func(c *config.Config) { c.Found.NotifyTo = "owner@example.test" })
+	s.mailer = notify.Mailer{Host: host, Port: port, From: "solis@example.test"}
+	_, slugA := addItem(t, s, "Old map")
+	_, slugB := addItem(t, s, "Ancient map")
+	for slug, age := range map[string]string{slugA: "-3 days", slugB: "-8 days"} {
+		if _, err := s.db.Conn.Exec(`INSERT INTO found_reports (user_id, item_id, item_name, slug, ip, user_agent, created_at)
+			SELECT 1, item_id, 'x', slug, '10.0.0.1', '', datetime('now', ?) FROM links WHERE slug = ?`, age, slug); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.kickFoundMail()
+	msg := waitMail(t, got, 5*time.Second)
+	if !strings.Contains(msg.Data, strings.ToUpper(slugA)) {
+		t.Errorf("the 3-day-old report was not mailed: %s", msg.Data)
+	}
+	select {
+	case extra := <-got:
+		t.Errorf("a report older than the window was mailed: %s", extra.Data)
+	case <-time.After(400 * time.Millisecond):
+	}
+	// The owner's page says which will still be mailed.
+	s.mailer = notify.Mailer{Host: host, Port: port, From: "solis@example.test"}
+	body := get(foundAdminMux(s), "/admin/found", sessionCookie(t, s)).Body.String()
+	if !strings.Contains(body, "Not emailed<") || !strings.Contains(body, ">Emailed<") {
+		t.Errorf("mail state words missing on the owner's page")
+	}
+}
+
+func TestTelHrefDropsTrunkZero(t *testing.T) {
+	// With a country code the (0) is not dialled; a national number keeps its 0.
+	for in, want := range map[string]string{"+44 (0) 20 7946 0958": "+442079460958", "(020) 7946 0958": "02079460958"} {
+		if got := telHref(in); got != want {
+			t.Errorf("telHref(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

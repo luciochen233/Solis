@@ -58,9 +58,12 @@ type guestItem struct {
 }
 
 // foundForm holds what a finder typed, to show it again after an error.
+// Lat, Lon and Accuracy carry a location the finder already shared, so a
+// form that comes back (bad email, rate limit, stale page) does not lose it.
 type foundForm struct {
 	Message, Phone, Email string
 	EmailBad              bool
+	Lat, Lon, Accuracy    string
 }
 
 // contactPart is a piece of the owner's public contact line: plain text, or
@@ -295,6 +298,13 @@ func (s *Server) handleFoundReport(w http.ResponseWriter, r *http.Request) {
 	rawEmail := strings.TrimSpace(r.PostForm.Get("email"))
 	form.Email = cleanEmail(rawEmail)
 	gps := foundGPS(r)
+	if gps.GPSLat.Valid {
+		form.Lat = strconv.FormatFloat(gps.GPSLat.Float64, 'f', -1, 64)
+		form.Lon = strconv.FormatFloat(gps.GPSLon.Float64, 'f', -1, 64)
+		if gps.GPSAccuracy.Valid {
+			form.Accuracy = strconv.FormatFloat(gps.GPSAccuracy.Float64, 'f', -1, 64)
+		}
+	}
 	hasDetails := form.Message != "" || form.Phone != "" || form.Email != "" || gps.GPSLat.Valid
 	followup := s.followupByToken(slug, strings.TrimSpace(r.PostForm.Get("report")))
 
@@ -370,20 +380,34 @@ func (s *Server) handleFoundReport(w http.ResponseWriter, r *http.Request) {
 
 	// The same finder tapping again (or a page sent twice): show the
 	// report already stored rather than a second one or a "wait".
+	// Details sent this way (a browser that lost the follow-up cookie) are
+	// added to that report; if it can take no more, they are filed as a new
+	// report below, under the usual limits, never dropped.
 	if prev, err := s.db.RecentFoundReportFrom(slug, ip, time.Now().Add(-foundDuplicateFor)); err == nil {
-		if hasDetails && prev.Followups < foundFollowupMax {
-			if err := s.addFoundDetails(prev.ID, form, gps); err == nil {
-				s.clearFoundCookie(w, slug)
-				s.kickFoundMail()
-				to("more")
+		canAdd := prev.Followups < foundFollowupMax
+		if !hasDetails {
+			if prev.FollowupToken != "" && canAdd {
+				s.setFoundCookie(w, slug, prev.FollowupToken)
+			}
+			to("1")
+			return
+		}
+		if canAdd {
+			if s.foundMoreLimiter != nil && !s.foundMoreLimiter.Allow(ip) {
+				back(http.StatusTooManyRequests, "wait_more")
 				return
 			}
+			if err := s.addFoundDetails(prev.ID, form, gps); err != nil {
+				log.Printf("found report #%d: adding details failed: %v", prev.ID, err)
+				http.Error(w, "Could not record the details", http.StatusInternalServerError)
+				return
+			}
+			log.Printf("found report #%d: details added to the same address's report", prev.ID)
+			s.clearFoundCookie(w, slug)
+			s.kickFoundMail()
+			to("more")
+			return
 		}
-		if prev.FollowupToken != "" && prev.Followups < foundFollowupMax {
-			s.setFoundCookie(w, slug, prev.FollowupToken)
-		}
-		to("1")
-		return
 	}
 
 	// The global window first, so a global refusal does not use up this
@@ -475,6 +499,7 @@ type foundReportRow struct {
 	UTC      string       // created_at as text, the no-JavaScript fallback
 	Place    string       // "City, Region, Country" from the IP address
 	Ref      string       // the label's code, as printed (upper case)
+	MailWord string       // i18n key: emailed, not emailed yet, or not emailed (and will not be)
 	TelHref  template.URL // tel:/sms: built from + and digits only (telHref)
 	SMSHref  template.URL
 	MailHref string
@@ -489,7 +514,7 @@ type foundAdminPage struct {
 }
 
 func (s *Server) handleAdminFound(w http.ResponseWriter, r *http.Request) {
-	reports, err := s.db.ListFoundReports(uid(r), 200)
+	reports, err := s.db.ListFoundReportsOpenFirst(uid(r), 200)
 	if err != nil {
 		http.Error(w, "Failed to load reports", http.StatusInternalServerError)
 		return
@@ -506,6 +531,14 @@ func (s *Server) handleAdminFound(w http.ResponseWriter, r *http.Request) {
 			UTC:         rep.CreatedAt.UTC().Format("2006-01-02 15:04") + " UTC",
 			Place:       IPPlace(&rep),
 			Ref:         strings.ToUpper(rep.Slug),
+			MailWord:    "foundadmin.emailed",
+		}
+		if !rep.Emailed {
+			// "yet" only while the mail pump would still send it.
+			row.MailWord = "foundadmin.not_emailed"
+			if !page.MailReady || rep.CreatedAt.Before(time.Now().Add(-foundMailWindow)) {
+				row.MailWord = "foundadmin.never_emailed"
+			}
 		}
 		if tel := telHref(rep.Phone); tel != "" {
 			row.TelHref, row.SMSHref = template.URL("tel:"+tel), template.URL("sms:"+tel)
@@ -574,9 +607,15 @@ func (s *Server) foundGone(w http.ResponseWriter, err error) {
 // telHref keeps a leading + and the digits of a phone number, for tel: and
 // sms: links; "" when fewer than 3 digits remain.
 func telHref(phone string) string {
+	phone = strings.TrimSpace(phone)
+	// "+44 (0) 20 …": the (0) is the trunk prefix for calls from inside the
+	// country; with the country code it must not be dialled.
+	if strings.HasPrefix(phone, "+") {
+		phone = strings.ReplaceAll(phone, "(0)", "")
+	}
 	var b strings.Builder
 	digits := 0
-	for _, c := range strings.TrimSpace(phone) {
+	for _, c := range phone {
 		switch {
 		case c == '+' && b.Len() == 0:
 			b.WriteRune(c)

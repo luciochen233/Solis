@@ -1,7 +1,10 @@
 /* The owner's Found reports page (found_reports.html): one card per report, open ones first.
    Cards at most 760px wide, left-aligned in the content column. Kit variables only. */
 
-.reports { max-width: 760px; display: grid; gap: var(--lucio-space-5); }
+.reports { max-width: 760px; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--lucio-space-5); }
+/* minmax(0, 1fr) everywhere: a long unbroken value (an email address, a browser string) wraps
+   inside its card instead of widening the whole column past a phone's screen. */
+.report-section, .report-list, .report { grid-template-columns: minmax(0, 1fr); }
 .report-section { display: grid; gap: var(--lucio-space-3); }
 .report-section .section-head { margin-bottom: 0; }
 .report-list { display: grid; gap: var(--lucio-space-4); }
@@ -18,10 +21,11 @@ details.report-handled > summary { margin-bottom: var(--lucio-space-4); }
 
 .report-msg { margin: 0; padding-left: var(--lucio-space-4); border-left: 2px solid var(--border-strong); white-space: pre-wrap; overflow-wrap: anywhere; }
 .report-none { color: var(--fg-muted); }
-.report-facts dd { min-width: 0; }
+.report-facts dd { min-width: 0; overflow-wrap: anywhere; }
+.report-when { overflow-wrap: anywhere; }
 .report-tech { padding-top: var(--lucio-space-3); }
-.report-tech > summary { margin-bottom: 0; }
-.report-tech[open] > summary { margin-bottom: var(--lucio-space-3); }
+details.group.report-tech > summary { margin-bottom: 0; }
+details.group.report-tech[open] > summary { margin-bottom: var(--lucio-space-3); }
 .report-tech .lucio-data { overflow-wrap: anywhere; }
 
 .report-foot { justify-content: space-between; flex-wrap: wrap; margin-top: 0; }
@@ -31,6 +35,13 @@ details.report-handled > summary { margin-bottom: var(--lucio-space-4); }
 
 /* A handled report reads as done: muted name, no change to its controls. */
 .report.is-handled .report-item a { color: var(--fg-muted); }
+
+/* On a phone every action is a full 44px tap target; the summary rows too. */
+@media (max-width: 767px) {
+  .report-foot .btn.compact { height: 44px; }
+  details.group.report-tech > summary, details.group.report-handled > summary { min-height: 44px; align-items: center; }
+  .report-tech { padding-top: 0; }
+}
 
 @media (max-width: 479px) {
   .report-head { flex-wrap: wrap; gap: var(--lucio-space-2); }

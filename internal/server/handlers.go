@@ -805,7 +805,9 @@ func (s *Server) handleItemRemove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_ = s.db.SoftRemoveItem(uid(r), id)
+	if !s.itemLifecycleDone(w, r, s.db.SoftRemoveItem(uid(r), id)) {
+		return
+	}
 	s.flash(w, flashSuccess, "toast.item.removed")
 	http.Redirect(w, r, lifecycleNext(r, "/admin/items"), http.StatusSeeOther)
 }
@@ -817,7 +819,9 @@ func (s *Server) handleItemArchive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_ = s.db.ArchiveItem(uid(r), id)
+	if !s.itemLifecycleDone(w, r, s.db.ArchiveItem(uid(r), id)) {
+		return
+	}
 	s.flash(w, flashSuccess, "toast.item.archived")
 	http.Redirect(w, r, lifecycleNext(r, "/admin/items"), http.StatusSeeOther)
 }
@@ -829,7 +833,9 @@ func (s *Server) handleItemRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_ = s.db.RestoreItem(uid(r), id)
+	if !s.itemLifecycleDone(w, r, s.db.RestoreItem(uid(r), id)) {
+		return
+	}
 	s.flash(w, flashSuccess, "toast.item.restored")
 	http.Redirect(w, r, lifecycleNext(r, "/admin/items?show_removed=1"), http.StatusSeeOther)
 }
@@ -868,6 +874,22 @@ func (s *Server) handleItemPermanentDelete(w http.ResponseWriter, r *http.Reques
 	}
 	s.flash(w, flashSuccess, "toast.item.deleted")
 	http.Redirect(w, r, lifecycleNext(r, "/admin/items?show_removed=1"), http.StatusSeeOther)
+}
+
+// itemLifecycleDone reports whether an item's Remove, Archive or Restore
+// went through; if not it has answered: a missing item, or another user's,
+// is the not-found page (nothing changed, no success toast).
+func (s *Server) itemLifecycleDone(w http.ResponseWriter, r *http.Request, err error) bool {
+	if err == nil {
+		return true
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		s.render404(w, r)
+		return false
+	}
+	log.Printf("item lifecycle %s for user %d: %v", r.URL.Path, uid(r), err)
+	http.Error(w, s.i18n.T("api.status_failed"), http.StatusInternalServerError)
+	return false
 }
 
 // lifecycleNext is where an item's Remove, Archive, Restore or Delete
@@ -1967,7 +1989,12 @@ func (s *Server) handlePublicItemView(w http.ResponseWriter, r *http.Request) {
 		correctLocationSlug = "default-room"
 	}
 	if correctLocationSlug != locationSlug {
-		http.Redirect(w, r, fmt.Sprintf("/%s/%s", correctLocationSlug, itemSlug), http.StatusMovedPermanently)
+		// Not permanent: the canonical URL changes whenever the item moves.
+		target := fmt.Sprintf("/%s/%s", correctLocationSlug, itemSlug)
+		if r.URL.RawQuery != "" {
+			target += "?" + r.URL.RawQuery
+		}
+		http.Redirect(w, r, target, http.StatusFound)
 		return
 	}
 
@@ -1989,6 +2016,10 @@ func (s *Server) handleItemMove(w http.ResponseWriter, r *http.Request) {
 	// user's active locations, exactly like a missing one (item.md §5.4).
 	_, err := s.db.MoveItems(uid(r), []db.ItemMove{{ID: itemID, LocationID: locID}})
 	if errors.Is(err, sql.ErrNoRows) {
+		if r.FormValue("next") == "item" {
+			s.render404(w, r) // a form post from a page: answer with a page
+			return
+		}
 		http.Error(w, "Not found", http.StatusNotFound)
 		return
 	}
@@ -2002,7 +2033,7 @@ func (s *Server) handleItemMove(w http.ResponseWriter, r *http.Request) {
 
 	itemURL := s.itemURLFor(uid(r), itemID)
 	if r.FormValue("next") == "item" {
-		s.flash(w, flashSuccess, "toast.item.moved")
+		s.flash(w, flashSuccess, "toast.item.moved", s.locationPathText(uid(r), locID))
 		http.Redirect(w, r, itemURL, http.StatusSeeOther)
 		return
 	}

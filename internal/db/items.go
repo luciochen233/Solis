@@ -29,8 +29,8 @@ type Item struct {
 	LifecycleState string // 'active', 'archived', 'removed'
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
-	Tags           []Tag // Loaded on demand
-	ShortSlug      string // Generated or loaded short URL slug
+	Tags           []Tag          // Loaded on demand
+	ShortSlug      string         // Generated or loaded short URL slug
 	LocationSlug   sql.NullString // Slug of assigned location
 }
 
@@ -507,4 +507,3 @@ func oneRow(res sql.Result) error {
 	}
 	return nil
 }
-
