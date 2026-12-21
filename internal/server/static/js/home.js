@@ -136,6 +136,8 @@
         var short = $('.home-cell-name', cell);
         cell.setAttribute('aria-label', (short ? short.textContent : p.name) + ', ' + tn('home.items_n', below[p.id]));
       });
+      // An empty Default Room is not shown; it comes back as soon as something lands in it.
+      if (p.id === defaultId) p.el.hidden = below[p.id] === 0;
       var none = $(':scope > .home-body > [data-none]', p.el);
       if (none) none.hidden = below[p.id] > 0;
       var note = $(':scope > .home-body > .home-note', p.el);

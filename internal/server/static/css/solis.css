@@ -122,3 +122,9 @@ body.is-dragging, body.is-dragging * { cursor: grabbing; user-select: none; -web
 .place-public .eyebrow { margin: 0; }
 .place-public h1 { overflow-wrap: anywhere; }
 .place-public-desc { margin: 0; color: var(--fg-muted); white-space: pre-line; overflow-wrap: anywhere; }
+
+/* Wide screens: the whole page (224px sidebar + 1120px column) sits in the centre, not against the left edge. */
+@media (min-width: 1345px) {
+  .shell.has-sidebar { width: 100%; max-width: 1344px; margin-inline: auto; }
+  .shell.has-sidebar > .sidebar { border-left: 1px solid var(--border); }
+}

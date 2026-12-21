@@ -127,7 +127,7 @@
 {{- $top := eq .Depth 0 -}}
 {{- $id := printf "place-%d" .ID -}}{{if .IsUnplaced}}{{$id = "place-unplaced"}}{{end -}}
 {{- $title := .Name -}}{{if .IsUnplaced}}{{$title = T "home.unplaced.title"}}{{end -}}
-<section class="{{if $top}}card home-place{{else}}home-sub{{end}}{{if .IsUnplaced}} home-unplaced{{end}}{{if .IsDefault}} home-default{{end}}" id="{{$id}}" data-place="{{if .IsUnplaced}}0{{else}}{{.ID}}{{end}}"
+<section class="{{if $top}}card home-place{{else}}home-sub{{end}}{{if .IsUnplaced}} home-unplaced{{end}}{{if .IsDefault}} home-default{{end}}" id="{{$id}}"{{if and .IsDefault (eq .Below 0)}} hidden{{end}} data-place="{{if .IsUnplaced}}0{{else}}{{.ID}}{{end}}"
   {{- if .IsUnplaced}} data-unplaced{{else}} data-parent="{{if .ParentID}}{{.ParentID}}{{end}}" data-drop{{end}}{{if .IsDrawer}} data-drawer{{end}} data-depth="{{.Depth}}" data-name="{{$title}}" data-path="{{if .IsUnplaced}}{{$title}}{{else}}{{.Path}}{{end}}" aria-labelledby="{{$id}}-name">
   <header class="home-head">
     {{- if $top}}<button class="home-fold" type="button" data-fold aria-expanded="true" aria-controls="{{$id}}-body" aria-label="{{TF "home.fold" $title}}">{{template "icon-chevron-down"}}</button>{{end}}
