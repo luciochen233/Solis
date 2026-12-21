@@ -83,7 +83,6 @@
   "items.detail.no_custom": "No custom metadata fields defined for this asset.",
   "items.detail.label": "Asset Label",
   "items.detail.label_alt": "This item's label",
-  "items.detail.download_label": "Download Label",
   "items.detail.qr": "Asset Label QR Code",
   "items.detail.download_qr": "Download QR Code",
   "items.detail.no_short_url": "No short URL associated.",

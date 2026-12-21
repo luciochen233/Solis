@@ -2,10 +2,8 @@
 // like niimbot's "Packed" style (QR code left, birthday under it, name, rule,
 // description), set in this site's own fonts rather than the printer's.
 //
-// Two layers: a canvas with the whole label, QR code included (the picture
-// "Download label" saves), and on top of its QR code the QR image itself
-// (/admin/qr/<slug>), placed so its modules lie exactly over the drawn ones
-// and clipped to them, so it can be saved or scanned on its own.
+// It is drawn once on a canvas at about 600 dpi and shown as a PNG <img>, so
+// the browser treats it as a picture (right-click, Save Image).
 (function () {
     'use strict';
 
@@ -139,70 +137,34 @@
     }
 
     function setUp(face) {
-        var canvas = face.querySelector('canvas');
-        var overlay = face.querySelector('[data-label-qr]');
-        var download = document.querySelector('[data-label-download="' + face.id + '"]');
         var tidy = function (v) { return (v || '').replace(/\s+/g, ' ').trim(); };
         var data = { name: tidy(face.dataset.name), note: tidy(face.dataset.note), birthday: tidy(face.dataset.birthday) };
         var qr = null;
 
-        function render() {
-            var css = face.clientWidth;
-            if (!css) return;
-            var ratio = window.devicePixelRatio || 1;
-            canvas.width = Math.round(css * ratio);
-            canvas.height = Math.round(css * ratio * H / W);
-            draw(canvas.getContext('2d'), data, qr, canvas.width / W);
-        }
-
-        // The top layer: the QR image scaled so its modules are QR.size mm
-        // wide, moved so they sit on the drawn ones, clipped to them.
-        function placeOverlay() {
-            var b = qr.box;
-            var k = (QR.size / W) / (b.w / b.iw);       // image width as a share of the label width
-            var s = overlay.style;
-            s.width = (k * 100) + '%';
-            s.left = ((QR.x / W) - k * (b.x / b.iw)) * 100 + '%';
-            s.top = ((QR.y / H) - k * (W / H) * (b.y / b.ih)) * 100 + '%';
-            var inset = function (v) { return (v * 100).toFixed(3) + '%'; };
-            s.clipPath = 'inset(' + inset(b.y / b.ih) + ' ' + inset(1 - (b.x + b.w) / b.iw) + ' ' +
-                inset(1 - (b.y + b.h) / b.ih) + ' ' + inset(b.x / b.iw) + ')';
-            overlay.hidden = false;
-        }
-
-        var ready = document.fonts && document.fonts.load
+        var fontsReady = document.fonts && document.fonts.load
             ? Promise.all([document.fonts.load(font(FONT_NAME, 20)), document.fonts.load(font(FONT_NOTE, 12)),
                 document.fonts.load(font(FONT_DATE, 12))]).catch(function () {})
             : Promise.resolve();
         var qrReady = new Promise(function (resolve) {
-            if (!overlay) return resolve();
-            function loaded() {
-                var box = modulesOf(overlay);
-                if (box) { qr = { img: overlay, box: box }; placeOverlay(); }
+            if (!face.dataset.qr) return resolve();
+            var img = new Image();
+            img.onload = function () {
+                var box = modulesOf(img);
+                if (box) qr = { img: img, box: box };
                 resolve();
-            }
-            if (overlay.complete && overlay.naturalWidth) loaded();
-            else { overlay.addEventListener('load', loaded); overlay.addEventListener('error', function () { resolve(); }); }
+            };
+            img.onerror = function () { resolve(); };
+            img.src = face.dataset.qr;
         });
-        Promise.all([ready, qrReady]).then(function () {
-            render();
-            if (window.ResizeObserver) new ResizeObserver(render).observe(face);
+        Promise.all([fontsReady, qrReady]).then(function () {
+            var scale = 24;                                  // px per mm, about 600 dpi
+            var canvas = document.createElement('canvas');
+            canvas.width = W * scale; canvas.height = H * scale;
+            draw(canvas.getContext('2d'), data, qr, scale);
+            // A data: URL, which the page's Content-Security-Policy allows (blob: it does not).
+            face.src = canvas.toDataURL('image/png');
+            face.hidden = false;
         });
-
-        if (download) {
-            download.addEventListener('click', function () {
-                var big = document.createElement('canvas');
-                big.width = W * 24; big.height = H * 24;   // about 600 dpi
-                draw(big.getContext('2d'), data, qr, 24);
-                big.toBlob(function (blob) {
-                    var a = document.createElement('a');
-                    a.href = URL.createObjectURL(blob);
-                    a.download = (data.name || 'label').replace(/[\\/:*?"<>|]+/g, '_') + '_label.png';
-                    document.body.appendChild(a); a.click(); a.remove();
-                    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
-                }, 'image/png');
-            });
-        }
     }
 
     Array.prototype.forEach.call(document.querySelectorAll('[data-label-face]'), setUp);
